@@ -1,0 +1,95 @@
+version: '3'
+
+dotenv: ['.env']
+
+tasks:
+  default:
+    desc: 사용 가능한 태스크 목록을 출력합니다
+    silent: true
+    cmds:
+      - task --list
+
+  ensure-env:
+    internal: true
+    silent: true
+    preconditions:
+      - sh: test -f .env
+        msg: ".env 파일이 없습니다. 'cp .env.example .env' 실행 후 로컬 비밀번호를 설정해 주세요."
+
+  infra:pg:
+    desc: PostgreSQL 17 컨테이너만 단독 기동하고 healthy 상태까지 대기합니다
+    cmds:
+      - task: ensure-env
+      - docker compose --profile postgres up -d --wait
+
+  infra:pg-redis:
+    desc: PostgreSQL 17과 Redis 7 컨테이너를 기동하고 healthy 상태까지 대기합니다
+    cmds:
+      - task: ensure-env
+      - docker compose --profile postgres --profile redis up -d --wait
+
+  infra:kafka:
+    desc: Kafka KRaft 단일 노드 컨테이너만 기동하고 healthy 상태까지 대기합니다
+    cmds:
+      - task: ensure-env
+      - docker compose --profile kafka up -d --wait
+
+  infra:up:
+    desc: 전체 인프라(PostgreSQL·Redis·Kafka)를 기동하고 healthy 상태까지 대기합니다
+    cmds:
+      - task: ensure-env
+      - docker compose --profile all up -d --wait
+
+  infra:ps:
+    desc: 실행 중인 로컬 인프라 컨테이너 상태를 조회합니다
+    cmds:
+      - task: ensure-env
+      - docker compose --profile all ps
+
+  infra:down:
+    desc: 전체 인프라 컨테이너를 중지하고 제거합니다 (데이터 볼륨 유지)
+    cmds:
+      - task: ensure-env
+      - docker compose --profile all down
+
+  infra:clean:
+    desc: 전체 인프라 컨테이너와 데이터 볼륨을 모두 삭제해 초기화합니다
+    cmds:
+      - task: ensure-env
+      - docker compose --profile all down -v
+
+  format:
+    desc: Spotless로 전체 Java 코드를 자동 포맷팅합니다
+    cmds:
+      - ./gradlew spotlessApply {{.CLI_ARGS}}
+
+  lint:
+    desc: 포맷·Checkstyle·ErrorProne 정적 분석을 실행합니다
+    cmds:
+      - ./gradlew spotlessCheck checkstyleMain compileJava {{.CLI_ARGS}}
+
+  test:
+    desc: 전체 단위·통합 테스트를 실행합니다
+    cmds:
+      - ./gradlew test {{.CLI_ARGS}}
+
+  check:
+    desc: 포맷·린트·컴파일·테스트 전체 검증을 실행합니다
+    cmds:
+      - ./gradlew check {{.CLI_ARGS}}
+
+  build:
+    desc: 전체 모듈을 빌드하고 패키징합니다
+    cmds:
+      - ./gradlew build {{.CLI_ARGS}}
+
+  clean:
+    desc: Gradle 빌드 산출물을 정리합니다
+    cmds:
+      - ./gradlew clean {{.CLI_ARGS}}
+
+  run:
+    desc: ticketing-core 애플리케이션을 로컬에서 실행합니다 (.env 자동 로드)
+    cmds:
+      - task: ensure-env
+      - ./gradlew :ticketing-core:bootRun {{.CLI_ARGS}}

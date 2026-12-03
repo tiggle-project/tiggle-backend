@@ -1,0 +1,58 @@
+name: yuseong CI
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'yuseong/**'
+      - '.github/workflows/yuseong.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'yuseong/**'
+      - '.github/workflows/yuseong.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  verify:
+    name: Build & Test (yuseong)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: yuseong
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-home-cache-cleanup: true
+
+      - name: Build and verify (lint, test, package)
+        run: ./gradlew build --no-daemon --stacktrace
+
+      - name: Upload test and checkstyle reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: yuseong-failure-reports
+          path: |
+            yuseong/**/build/reports/tests/
+            yuseong/**/build/reports/checkstyle/
+          if-no-files-found: ignore
