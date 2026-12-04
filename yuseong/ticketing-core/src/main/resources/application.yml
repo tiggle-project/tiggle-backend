@@ -37,3 +37,9 @@ springdoc:
     enabled: ${SPRINGDOC_API_DOCS_ENABLED:true}
   swagger-ui:
     enabled: ${SPRINGDOC_SWAGGER_UI_ENABLED:true}
+
+tiggle:
+  jwt:
+    secret: ${TIGGLE_JWT_SECRET:local-dev-only-tiggle-jwt-secret-key-change-in-production-32bytes}
+    access-token-ttl: ${TIGGLE_JWT_ACCESS_TOKEN_TTL:10m}
+    refresh-token-ttl: ${TIGGLE_JWT_REFRESH_TOKEN_TTL:14d}
