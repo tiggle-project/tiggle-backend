@@ -1,0 +1,161 @@
+package com.tiggle.core.common.error;
+
+import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.containsString;
+import static org.hamcrest.Matchers.matchesPattern;
+import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.validation.annotation.Validated;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+@WebMvcTest(controllers = GlobalExceptionHandlerTest.TestController.class)
+@Import({GlobalExceptionHandler.class, ProblemDetailFactory.class, GlobalExceptionHandlerTest.TestController.class})
+class GlobalExceptionHandlerTest {
+
+    private static final String UTC_ISO_8601_PATTERN = "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$";
+
+    @Autowired
+    private MockMvc mockMvc;
+
+    @Test
+    @DisplayName("BusinessException 발생 시 RFC 9457 ProblemDetail을 반환하고 errors 필드는 포함하지 않는다")
+    void businessExceptionReturnsProblemDetailWithoutErrors() throws Exception {
+        mockMvc.perform(get("/test/business"))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.type").value("about:blank"))
+                .andExpect(jsonPath("$.title").value("Conflict"))
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.detail").value("이미 선점된 좌석입니다."))
+                .andExpect(jsonPath("$.instance").value("/test/business"))
+                .andExpect(jsonPath("$.code").value("TEST_SEAT_ALREADY_HELD"))
+                .andExpect(jsonPath("$.timestamp").value(matchesPattern(UTC_ISO_8601_PATTERN)))
+                .andExpect(jsonPath("$.errors").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("@Valid 요청 본문 검증 실패 시 400과 field, reason 목록을 반환한다")
+    void methodArgumentNotValidReturnsFieldErrors() throws Exception {
+        mockMvc.perform(post("/test/valid")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.type").value("about:blank"))
+                .andExpect(jsonPath("$.title").value("Bad Request"))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.detail").value(CommonErrorCode.INVALID_INPUT.getDefaultMessage()))
+                .andExpect(jsonPath("$.instance").value("/test/valid"))
+                .andExpect(jsonPath("$.code").value("COMMON_INVALID_INPUT"))
+                .andExpect(jsonPath("$.timestamp").value(matchesPattern(UTC_ISO_8601_PATTERN)))
+                .andExpect(jsonPath("$.errors[*].field", containsInAnyOrder("email", "quantity")))
+                .andExpect(jsonPath("$.errors[*].reason", containsInAnyOrder("이메일은 필수입니다.", "수량은 필수입니다.")));
+    }
+
+    @Test
+    @DisplayName("@Validated 파라미터 검증 실패 시 400과 errors 배열을 반환한다")
+    void constraintViolationReturnsFieldErrors() throws Exception {
+        mockMvc.perform(get("/test/validated").param("id", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.instance").value("/test/validated"))
+                .andExpect(jsonPath("$.code").value("COMMON_INVALID_INPUT"))
+                .andExpect(jsonPath("$.errors[0].field").value("id"))
+                .andExpect(jsonPath("$.errors[0].reason").value("ID는 1 이상이어야 합니다."));
+    }
+
+    @Test
+    @DisplayName("잘못된 JSON 본문 요청 시 400과 COMMON_INVALID_INPUT을 반환한다")
+    void malformedJsonReturnsBadRequest() throws Exception {
+        mockMvc.perform(post("/test/valid")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{invalid-json"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.instance").value("/test/valid"))
+                .andExpect(jsonPath("$.code").value("COMMON_INVALID_INPUT"))
+                .andExpect(jsonPath("$.detail").value(CommonErrorCode.INVALID_INPUT.getDefaultMessage()))
+                .andExpect(jsonPath("$.errors").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("처리되지 않은 시스템 예외 발생 시 500과 고정 기본 메시지를 반환하고 내부 예외 메시지는 노출하지 않는다")
+    void unhandledExceptionMasksInternalMessage() throws Exception {
+        mockMvc.perform(get("/test/error"))
+                .andExpect(status().isInternalServerError())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.type").value("about:blank"))
+                .andExpect(jsonPath("$.title").value("Internal Server Error"))
+                .andExpect(jsonPath("$.status").value(500))
+                .andExpect(jsonPath("$.detail").value("서버 내부 오류가 발생했습니다."))
+                .andExpect(jsonPath("$.instance").value("/test/error"))
+                .andExpect(jsonPath("$.code").value("COMMON_INTERNAL_ERROR"))
+                .andExpect(jsonPath("$.timestamp").value(matchesPattern(UTC_ISO_8601_PATTERN)))
+                .andExpect(jsonPath("$.errors").doesNotExist())
+                .andExpect(content().string(not(containsString("sensitive db error"))));
+    }
+
+    @RestController
+    @Validated
+    static class TestController {
+
+        @GetMapping("/test/business")
+        String throwBusinessException() {
+            throw new BusinessException(TestErrorCode.SEAT_ALREADY_HELD);
+        }
+
+        @PostMapping("/test/valid")
+        String validateBody(@RequestBody @Valid TestRequest request) {
+            return request.email();
+        }
+
+        @GetMapping("/test/validated")
+        long validateParam(@RequestParam @Min(value = 1, message = "ID는 1 이상이어야 합니다.") long id) {
+            return id;
+        }
+
+        @GetMapping("/test/error")
+        String throwUnhandledException() {
+            throw new RuntimeException("sensitive db error");
+        }
+    }
+
+    record TestRequest(
+            @NotBlank(message = "이메일은 필수입니다.") String email,
+            @NotNull(message = "수량은 필수입니다.") Integer quantity) {}
+
+    @Getter
+    @RequiredArgsConstructor
+    enum TestErrorCode implements ErrorCode {
+        SEAT_ALREADY_HELD(HttpStatus.CONFLICT, "TEST_SEAT_ALREADY_HELD", "이미 선점된 좌석입니다.");
+
+        private final HttpStatus status;
+        private final String code;
+        private final String defaultMessage;
+    }
+}
