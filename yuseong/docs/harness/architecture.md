@@ -41,6 +41,11 @@
 - `presentation` → `application` → `domain` 방향을 기본으로 하며, `domain`은 `presentation`이나 `infrastructure`에 의존하지 않습니다.
 - `infrastructure`는 `domain` 또는 `application`이 정의한 계약을 구현합니다.
 
+### 계층 내부 패키지 구성 원칙
+
+- `domain`을 포함한 각 계층 패키지 내부는 기본적으로 평면(flat)으로 유지합니다.
+- 파일 수가 10개에서 15개 이상으로 커져 탐색이 어려워지면 `entity`, `enums`, `repository` 같은 기술적 종류가 아니라 비즈니스 개념별(예: `member`, `token`) 하위 패키지로 분리합니다.
+
 ## 5. 공용 패키지 (`com.tiggle.core.common`) 허용 범위
 
 - `common`에는 도메인에 종속되지 않는 기술·인프라 공통 코드만 둡니다.
