@@ -13,6 +13,7 @@ import jakarta.persistence.Table;
 import java.time.Instant;
 import java.util.Objects;
 import lombok.AccessLevel;
+import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 
@@ -50,20 +51,22 @@ public class Member extends BaseTimeEntity {
     @Column(name = "withdrawn_at")
     private Instant withdrawnAt;
 
+    @Builder
+    private Member(SocialProvider provider, String providerId, String email, String name) {
+        this(provider, providerId, email, name, Role.BUYER, MemberStatus.ACTIVE);
+    }
+
     private Member(
             SocialProvider provider, String providerId, String email, String name, Role role, MemberStatus status) {
-        this.provider = provider;
-        this.providerId = providerId;
-        this.email = email;
-        this.name = name;
-        this.role = role;
-        this.status = status;
+        this.provider = Objects.requireNonNull(provider, "provider must not be null");
+        this.providerId = Objects.requireNonNull(providerId, "providerId must not be null");
+        this.email = Objects.requireNonNull(email, "email must not be null");
+        this.name = Objects.requireNonNull(name, "name must not be null");
+        this.role = Objects.requireNonNull(role, "role must not be null");
+        this.status = Objects.requireNonNull(status, "status must not be null");
     }
 
-    public static Member create(SocialProvider provider, String providerId, String email, String name) {
-        return new Member(provider, providerId, email, name, Role.BUYER, MemberStatus.ACTIVE);
-    }
-
+    @Builder(builderMethodName = "adminBuilder", builderClassName = "AdminMemberBuilder")
     public static Member createAdmin(SocialProvider provider, String providerId, String email, String name) {
         return new Member(provider, providerId, email, name, Role.ADMIN, MemberStatus.ACTIVE);
     }
@@ -81,10 +84,10 @@ public class Member extends BaseTimeEntity {
     public void withdraw(Instant withdrawnAt) {
         Objects.requireNonNull(withdrawnAt, "withdrawnAt must not be null");
         if (this.role == Role.ADMIN) {
-            throw new BusinessException(AuthErrorCode.AUTH_ADMIN_WITHDRAWAL_NOT_ALLOWED);
+            throw new BusinessException(AuthErrorCode.ADMIN_WITHDRAWAL_NOT_ALLOWED);
         }
         if (this.status == MemberStatus.WITHDRAWN) {
-            throw new BusinessException(AuthErrorCode.AUTH_MEMBER_ALREADY_WITHDRAWN);
+            throw new BusinessException(AuthErrorCode.MEMBER_ALREADY_WITHDRAWN);
         }
         this.status = MemberStatus.WITHDRAWN;
         this.withdrawnAt = withdrawnAt;
@@ -92,10 +95,10 @@ public class Member extends BaseTimeEntity {
 
     private void validateRoleChangeAllowed() {
         if (this.role == Role.ADMIN) {
-            throw new BusinessException(AuthErrorCode.AUTH_ADMIN_ROLE_CHANGE_NOT_ALLOWED);
+            throw new BusinessException(AuthErrorCode.ADMIN_ROLE_CHANGE_NOT_ALLOWED);
         }
         if (this.status == MemberStatus.WITHDRAWN) {
-            throw new BusinessException(AuthErrorCode.AUTH_WITHDRAWN_MEMBER_ROLE_CHANGE_NOT_ALLOWED);
+            throw new BusinessException(AuthErrorCode.WITHDRAWN_MEMBER_ROLE_CHANGE_NOT_ALLOWED);
         }
     }
 }

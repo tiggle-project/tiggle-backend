@@ -5,13 +5,20 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tiggle.core.common.error.BusinessException;
 import java.time.Instant;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class MemberTest {
 
     @Test
-    void 신규_생성된_회원의_기본_역할은_BUYER이고_기본_상태는_ACTIVE이다() {
-        Member member = Member.create(SocialProvider.GOOGLE, "google-sub-123", "buyer@tiggle.io", "김티글");
+    @DisplayName("신규 생성된 회원의 기본 역할은 BUYER이고 기본 상태는 ACTIVE이다")
+    void createSetsDefaultBuyerRoleAndActiveStatus() {
+        Member member = Member.builder()
+                .provider(SocialProvider.GOOGLE)
+                .providerId("google-sub-123")
+                .email("buyer@tiggle.io")
+                .name("김티글")
+                .build();
 
         assertThat(member.getProvider()).isEqualTo(SocialProvider.GOOGLE);
         assertThat(member.getProviderId()).isEqualTo("google-sub-123");
@@ -23,7 +30,8 @@ class MemberTest {
     }
 
     @Test
-    void 주최자_권한을_부여하면_ORGANIZER로_변경되고_회수하면_BUYER로_복원된다() {
+    @DisplayName("주최자 권한을 부여하면 ORGANIZER로 변경되고 회수하면 BUYER로 복원된다")
+    void grantAndRevokeOrganizerChangesRole() {
         Member member = createBuyer();
 
         member.grantOrganizer();
@@ -34,7 +42,8 @@ class MemberTest {
     }
 
     @Test
-    void 이미_같은_역할인_회원에게_권한_부여와_회수를_다시_호출해도_멱등하게_유지된다() {
+    @DisplayName("이미 같은 역할인 회원에게 권한 부여와 회수를 다시 호출해도 멱등하게 유지된다")
+    void grantAndRevokeOrganizerAreIdempotent() {
         Member member = createBuyer();
 
         member.revokeOrganizer();
@@ -46,22 +55,24 @@ class MemberTest {
     }
 
     @Test
-    void ADMIN_회원의_권한을_변경하려_하면_도메인_예외가_발생한다() {
+    @DisplayName("ADMIN 회원의 권한을 변경하려 하면 도메인 예외가 발생한다")
+    void roleChangeForAdminThrowsBusinessException() {
         Member admin = createAdmin();
 
         assertThatThrownBy(admin::grantOrganizer)
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
-                .isEqualTo(AuthErrorCode.AUTH_ADMIN_ROLE_CHANGE_NOT_ALLOWED);
+                .isEqualTo(AuthErrorCode.ADMIN_ROLE_CHANGE_NOT_ALLOWED);
 
         assertThatThrownBy(admin::revokeOrganizer)
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
-                .isEqualTo(AuthErrorCode.AUTH_ADMIN_ROLE_CHANGE_NOT_ALLOWED);
+                .isEqualTo(AuthErrorCode.ADMIN_ROLE_CHANGE_NOT_ALLOWED);
     }
 
     @Test
-    void 회원을_탈퇴_처리하면_상태가_WITHDRAWN으로_변경되고_탈퇴_시각이_기록된다() {
+    @DisplayName("회원을 탈퇴 처리하면 상태가 WITHDRAWN으로 변경되고 탈퇴 시각이 기록된다")
+    void withdrawMarksMemberWithdrawnAndRecordsTimestamp() {
         Member member = createBuyer();
         Instant withdrawnAt = Instant.parse("2026-12-04T06:00:00Z");
 
@@ -72,7 +83,8 @@ class MemberTest {
     }
 
     @Test
-    void 이미_탈퇴한_회원을_다시_탈퇴_처리하면_도메인_예외가_발생한다() {
+    @DisplayName("이미 탈퇴한 회원을 다시 탈퇴 처리하면 도메인 예외가 발생한다")
+    void withdrawAlreadyWithdrawnMemberThrowsBusinessException() {
         Member member = createBuyer();
         Instant withdrawnAt = Instant.parse("2026-12-04T06:00:00Z");
         member.withdraw(withdrawnAt);
@@ -80,40 +92,52 @@ class MemberTest {
         assertThatThrownBy(() -> member.withdraw(Instant.parse("2026-12-04T07:00:00Z")))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
-                .isEqualTo(AuthErrorCode.AUTH_MEMBER_ALREADY_WITHDRAWN);
+                .isEqualTo(AuthErrorCode.MEMBER_ALREADY_WITHDRAWN);
     }
 
     @Test
-    void ADMIN_회원을_탈퇴_처리하면_도메인_예외가_발생한다() {
+    @DisplayName("ADMIN 회원을 탈퇴 처리하면 도메인 예외가 발생한다")
+    void withdrawAdminThrowsBusinessException() {
         Member admin = createAdmin();
 
         assertThatThrownBy(() -> admin.withdraw(Instant.parse("2026-12-04T06:00:00Z")))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
-                .isEqualTo(AuthErrorCode.AUTH_ADMIN_WITHDRAWAL_NOT_ALLOWED);
+                .isEqualTo(AuthErrorCode.ADMIN_WITHDRAWAL_NOT_ALLOWED);
     }
 
     @Test
-    void 탈퇴한_회원의_권한을_변경하려_하면_도메인_예외가_발생한다() {
+    @DisplayName("탈퇴한 회원의 권한을 변경하려 하면 도메인 예외가 발생한다")
+    void roleChangeForWithdrawnMemberThrowsBusinessException() {
         Member member = createBuyer();
         member.withdraw(Instant.parse("2026-12-04T06:00:00Z"));
 
         assertThatThrownBy(member::grantOrganizer)
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
-                .isEqualTo(AuthErrorCode.AUTH_WITHDRAWN_MEMBER_ROLE_CHANGE_NOT_ALLOWED);
+                .isEqualTo(AuthErrorCode.WITHDRAWN_MEMBER_ROLE_CHANGE_NOT_ALLOWED);
 
         assertThatThrownBy(member::revokeOrganizer)
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
-                .isEqualTo(AuthErrorCode.AUTH_WITHDRAWN_MEMBER_ROLE_CHANGE_NOT_ALLOWED);
+                .isEqualTo(AuthErrorCode.WITHDRAWN_MEMBER_ROLE_CHANGE_NOT_ALLOWED);
     }
 
     private Member createBuyer() {
-        return Member.create(SocialProvider.GOOGLE, "google-sub-123", "buyer@tiggle.io", "김티글");
+        return Member.builder()
+                .provider(SocialProvider.GOOGLE)
+                .providerId("google-sub-123")
+                .email("buyer@tiggle.io")
+                .name("김티글")
+                .build();
     }
 
     private Member createAdmin() {
-        return Member.createAdmin(SocialProvider.GOOGLE, "google-admin-1", "admin@tiggle.io", "관리자");
+        return Member.adminBuilder()
+                .provider(SocialProvider.GOOGLE)
+                .providerId("google-admin-1")
+                .email("admin@tiggle.io")
+                .name("관리자")
+                .build();
     }
 }
