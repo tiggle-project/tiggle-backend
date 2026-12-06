@@ -1,6 +1,7 @@
 [versions]
 spring-boot = "3.5.16"
 spring-dependency-management = "1.1.7"
+archunit = "1.5.1"
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
@@ -10,3 +11,4 @@ spring-dependency-management = { id = "io.spring.dependency-management", version
 spring-boot-starter-web = { module = "org.springframework.boot:spring-boot-starter-web" }
 spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+archunit-junit5 = { module = "com.tngtech.archunit:archunit-junit5", version.ref = "archunit" }
