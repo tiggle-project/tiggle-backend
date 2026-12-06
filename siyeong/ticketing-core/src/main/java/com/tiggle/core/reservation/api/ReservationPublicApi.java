@@ -1,5 +1,3 @@
 package com.tiggle.core.reservation.api;
 
-public interface ReservationPublicApi {
-
-}
+public interface ReservationPublicApi {}

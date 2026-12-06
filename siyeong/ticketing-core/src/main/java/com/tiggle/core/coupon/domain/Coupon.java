@@ -1,5 +1,3 @@
 package com.tiggle.core.coupon.domain;
 
-public class Coupon {
-
-}
+public class Coupon {}

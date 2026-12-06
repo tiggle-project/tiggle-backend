@@ -1,5 +1,3 @@
 package com.tiggle.core.coupon.api;
 
-public interface CouponPublicApi {
-
-}
+public interface CouponPublicApi {}
