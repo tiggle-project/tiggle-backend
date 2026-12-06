@@ -36,6 +36,17 @@ class OpenApiIntegrationTest {
         assertThat(root.path("openapi").asText()).startsWith("3.");
         assertThat(root.path("info").path("title").asText()).isEqualTo("Tiggle Ticketing Core API");
         assertThat(root.path("info").path("version").asText()).isEqualTo("v1");
+
+        JsonNode bearerAuth = root.path("components").path("securitySchemes").path("bearerAuth");
+        assertThat(bearerAuth.path("type").asText()).isEqualTo("http");
+        assertThat(bearerAuth.path("scheme").asText()).isEqualTo("bearer");
+        assertThat(bearerAuth.path("bearerFormat").asText()).isEqualTo("JWT");
+        assertThat(root.path("security").toString()).contains("bearerAuth");
+
+        JsonNode getMyInfoOperation =
+                root.path("paths").path("/api/v1/members/me").path("get");
+        assertThat(getMyInfoOperation.path("summary").asText()).isEqualTo("내 정보 조회");
+        assertThat(getMyInfoOperation.has("parameters")).isFalse();
     }
 
     @Test

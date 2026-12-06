@@ -1,5 +1,6 @@
 package com.tiggle.core.architecture;
 
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 
@@ -9,8 +10,13 @@ import com.tngtech.archunit.core.domain.JavaClasses;
 import com.tngtech.archunit.core.importer.ImportOption;
 import com.tngtech.archunit.junit.AnalyzeClasses;
 import com.tngtech.archunit.junit.ArchTest;
+import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
+import com.tngtech.archunit.lang.ConditionEvents;
+import com.tngtech.archunit.lang.SimpleConditionEvent;
 import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.springframework.web.bind.annotation.RestController;
 
 @AnalyzeClasses(packages = "com.tiggle.core", importOptions = ImportOption.DoNotIncludeTests.class)
 class DomainBoundaryArchTest {
@@ -19,7 +25,8 @@ class DomainBoundaryArchTest {
             List.of("auth", "organizer", "reservation", "payment", "coupon", "audit");
 
     @ArchTest
-    void 도메인_간에는_상대_도메인의_api_패키지만_참조할_수_있다(JavaClasses classes) {
+    @DisplayName("도메인 간에는 상대 도메인의 api 패키지만 참조할 수 있다")
+    void domainsDependOnlyOnOtherDomainsApiPackage(JavaClasses classes) {
         for (String domain : DOMAINS) {
             ArchRule rule = noClasses()
                     .that()
@@ -31,34 +38,82 @@ class DomainBoundaryArchTest {
     }
 
     @ArchTest
-    static final ArchRule 도메인_간_순환_참조를_금지한다 = slices().matching("com.tiggle.core.(*)..")
-            .namingSlices("$1")
-            .should()
-            .beFreeOfCycles();
+    @DisplayName("도메인 간 순환 참조를 금지한다")
+    void domainsAreFreeOfCycles(JavaClasses classes) {
+        slices().matching("com.tiggle.core.(*)..")
+                .namingSlices("$1")
+                .should()
+                .beFreeOfCycles()
+                .check(classes);
+    }
 
     @ArchTest
-    static final ArchRule 공용_패키지는_특정_도메인에_의존하지_않는다 = noClasses()
-            .that()
-            .resideInAPackage("com.tiggle.core.common..")
-            .should()
-            .dependOnClassesThat()
-            .resideInAnyPackage(
-                    "com.tiggle.core.auth..",
-                    "com.tiggle.core.organizer..",
-                    "com.tiggle.core.reservation..",
-                    "com.tiggle.core.payment..",
-                    "com.tiggle.core.coupon..",
-                    "com.tiggle.core.audit..")
-            .allowEmptyShould(true);
+    @DisplayName("공용 패키지는 특정 도메인에 의존하지 않는다")
+    void commonPackageDoesNotDependOnAnyDomain(JavaClasses classes) {
+        noClasses()
+                .that()
+                .resideInAPackage("com.tiggle.core.common..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAnyPackage(
+                        "com.tiggle.core.auth..",
+                        "com.tiggle.core.organizer..",
+                        "com.tiggle.core.reservation..",
+                        "com.tiggle.core.payment..",
+                        "com.tiggle.core.coupon..",
+                        "com.tiggle.core.audit..")
+                .allowEmptyShould(true)
+                .check(classes);
+    }
 
     @ArchTest
-    static final ArchRule 도메인_계층은_presentation과_infrastructure에_의존하지_않는다 = noClasses()
-            .that()
-            .resideInAPackage("com.tiggle.core.*.domain..")
-            .should()
-            .dependOnClassesThat()
-            .resideInAnyPackage("com.tiggle.core.*.presentation..", "com.tiggle.core.*.infrastructure..")
-            .allowEmptyShould(true);
+    @DisplayName("도메인 계층은 presentation과 infrastructure에 의존하지 않는다")
+    void domainLayerDoesNotDependOnPresentationOrInfrastructure(JavaClasses classes) {
+        noClasses()
+                .that()
+                .resideInAPackage("com.tiggle.core.*.domain..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAnyPackage("com.tiggle.core.*.presentation..", "com.tiggle.core.*.infrastructure..")
+                .allowEmptyShould(true)
+                .check(classes);
+    }
+
+    @ArchTest
+    @DisplayName("컨트롤러는 Swagger 문서 인터페이스를 구현해야 한다")
+    void restControllersImplementDocsInterface(JavaClasses classes) {
+        classes()
+                .that()
+                .areAnnotatedWith(RestController.class)
+                .should(implementDocsInterface())
+                .allowEmptyShould(true)
+                .check(classes);
+    }
+
+    @ArchTest
+    @DisplayName("컨트롤러는 Swagger 어노테이션을 직접 참조하지 않는다")
+    void restControllersDoNotDependDirectlyOnSwaggerAnnotations(JavaClasses classes) {
+        noClasses()
+                .that()
+                .areAnnotatedWith(RestController.class)
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage("io.swagger.v3.oas.annotations..")
+                .allowEmptyShould(true)
+                .check(classes);
+    }
+
+    private static ArchCondition<JavaClass> implementDocsInterface() {
+        return new ArchCondition<>("이름이 Docs로 끝나는 인터페이스를 구현한다") {
+            @Override
+            public void check(JavaClass item, ConditionEvents events) {
+                boolean implemented = item.getAllRawInterfaces().stream()
+                        .anyMatch(iface -> iface.getSimpleName().endsWith("Docs"));
+                String message = item.getName() + " 클래스는 *Docs 인터페이스를 구현해야 합니다.";
+                events.add(new SimpleConditionEvent(item, implemented, message));
+            }
+        };
+    }
 
     private static DescribedPredicate<JavaClass> otherDomainNonApiPackage(String currentDomain) {
         List<DescribedPredicate<JavaClass>> predicates = DOMAINS.stream()
