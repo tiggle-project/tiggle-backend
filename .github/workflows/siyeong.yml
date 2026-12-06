@@ -11,6 +11,21 @@ jobs:
     name: Build and Test (siyeong)
     runs-on: ubuntu-latest
 
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: tiggle
+          POSTGRES_USER: tiggle
+          POSTGRES_PASSWORD: tiggle
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U tiggle -d tiggle"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=5
+
     defaults:
       run:
         working-directory: ./siyeong
@@ -27,11 +42,13 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-root-directory: siyeong
 
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
       - name: Build and Verify
+        env:
+          SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/tiggle
+          SPRING_DATASOURCE_USERNAME: tiggle
+          SPRING_DATASOURCE_PASSWORD: tiggle
         run: ./gradlew build
