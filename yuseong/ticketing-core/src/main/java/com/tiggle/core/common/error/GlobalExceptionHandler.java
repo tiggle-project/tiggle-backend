@@ -64,7 +64,7 @@ public class GlobalExceptionHandler {
                 .map(this::toFieldErrorDetail)
                 .toList();
         CommonErrorCode errorCode = CommonErrorCode.INVALID_INPUT;
-        log.warn("요청 파라미터 제약 조건 검증에 실패했습니다: uri={}, violationCount={}", request.getRequestURI(), errors.size());
+        log.warn("요청 파라미터의 제약 조건 검증에 실패했습니다: uri={}, violationCount={}", request.getRequestURI(), errors.size());
         ProblemDetail problemDetail =
                 problemDetailFactory.create(errorCode, errorCode.getDefaultMessage(), request.getRequestURI(), errors);
         return toProblemResponse(errorCode, problemDetail);

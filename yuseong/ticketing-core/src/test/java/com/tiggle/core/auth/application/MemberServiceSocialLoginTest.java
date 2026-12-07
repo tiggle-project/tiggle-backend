@@ -1,0 +1,110 @@
+package com.tiggle.core.auth.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import com.tiggle.core.auth.domain.Member;
+import com.tiggle.core.auth.domain.MemberRepository;
+import com.tiggle.core.auth.domain.Role;
+import com.tiggle.core.auth.domain.SocialProvider;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.SimpleTransactionStatus;
+
+class MemberServiceSocialLoginTest {
+
+    private MemberRepository memberRepository;
+    private MemberService memberService;
+
+    @BeforeEach
+    void setUp() {
+        memberRepository = mock(MemberRepository.class);
+        PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
+        when(transactionManager.getTransaction(any(TransactionDefinition.class)))
+                .thenReturn(new SimpleTransactionStatus());
+        memberService = new MemberService(memberRepository, transactionManager);
+    }
+
+    @Test
+    @DisplayName("이미 가입된 활성 회원이 있으면 새로 저장하지 않고 기존 프로필을 유지한 채 반환한다")
+    void returnsExistingActiveMemberWithoutUpdatingProfile() {
+        Member existing = Member.builder()
+                .provider(SocialProvider.GOOGLE)
+                .providerId("google-1")
+                .email("old@example.com")
+                .name("기존이름")
+                .build();
+        when(memberRepository.findActiveByProviderAndProviderId(SocialProvider.GOOGLE, "google-1"))
+                .thenReturn(Optional.of(existing));
+
+        Member result =
+                memberService.findOrRegisterSocialMember(SocialProvider.GOOGLE, "google-1", "new@example.com", "변경된이름");
+
+        assertThat(result).isSameAs(existing);
+        assertThat(result.getEmail()).isEqualTo("old@example.com");
+        assertThat(result.getName()).isEqualTo("기존이름");
+        verify(memberRepository, never()).saveAndFlush(any());
+    }
+
+    @Test
+    @DisplayName("활성 회원이 없으면 BUYER 권한의 신규 회원을 생성해 저장한다")
+    void registersNewBuyerWhenNoActiveMemberExists() {
+        when(memberRepository.findActiveByProviderAndProviderId(SocialProvider.GOOGLE, "google-2"))
+                .thenReturn(Optional.empty());
+        when(memberRepository.saveAndFlush(any(Member.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        Member result = memberService.findOrRegisterSocialMember(
+                SocialProvider.GOOGLE, "google-2", "buyer@example.com", "신규회원");
+
+        assertThat(result.getProvider()).isEqualTo(SocialProvider.GOOGLE);
+        assertThat(result.getProviderId()).isEqualTo("google-2");
+        assertThat(result.getEmail()).isEqualTo("buyer@example.com");
+        assertThat(result.getName()).isEqualTo("신규회원");
+        assertThat(result.getRole()).isEqualTo(Role.BUYER);
+        verify(memberRepository).saveAndFlush(any(Member.class));
+    }
+
+    @Test
+    @DisplayName("동시 최초 가입 충돌로 DataIntegrityViolationException이 발생하면 활성 회원을 재조회해 복구한다")
+    void recoversByRequeryingActiveMemberOnConcurrentRegistrationConflict() {
+        Member concurrentlyCreated = Member.builder()
+                .provider(SocialProvider.GOOGLE)
+                .providerId("google-race")
+                .email("race@example.com")
+                .name("동시가입회원")
+                .build();
+        when(memberRepository.findActiveByProviderAndProviderId(SocialProvider.GOOGLE, "google-race"))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(concurrentlyCreated));
+        when(memberRepository.saveAndFlush(any(Member.class)))
+                .thenThrow(new DataIntegrityViolationException("duplicate key value violates unique constraint"));
+
+        Member result = memberService.findOrRegisterSocialMember(
+                SocialProvider.GOOGLE, "google-race", "race@example.com", "동시가입회원");
+
+        assertThat(result).isSameAs(concurrentlyCreated);
+    }
+
+    @Test
+    @DisplayName("충돌 후 재조회에서도 활성 회원을 찾지 못하면 원래 DataIntegrityViolationException을 전파한다")
+    void rethrowsDataIntegrityViolationWhenRequeryFindsNothing() {
+        DataIntegrityViolationException dbError = new DataIntegrityViolationException("unexpected constraint error");
+        when(memberRepository.findActiveByProviderAndProviderId(SocialProvider.GOOGLE, "google-error"))
+                .thenReturn(Optional.empty());
+        when(memberRepository.saveAndFlush(any(Member.class))).thenThrow(dbError);
+
+        assertThatThrownBy(() -> memberService.findOrRegisterSocialMember(
+                        SocialProvider.GOOGLE, "google-error", "err@example.com", "오류회원"))
+                .isSameAs(dbError);
+    }
+}

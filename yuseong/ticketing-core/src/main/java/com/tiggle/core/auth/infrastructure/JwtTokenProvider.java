@@ -87,7 +87,7 @@ public class JwtTokenProvider {
                 .signWith(signingKey, Jwts.SIG.HS256)
                 .compact();
 
-        return new IssuedToken(token, jti, issuedAt, expiresAt);
+        return new IssuedToken(token, tokenType, jti, issuedAt, expiresAt);
     }
 
     private TokenClaims toTokenClaims(Claims claims, TokenType expectedType) {

@@ -18,6 +18,14 @@ spring:
     redis:
       host: ${SPRING_DATA_REDIS_HOST:localhost}
       port: ${SPRING_DATA_REDIS_PORT:6379}
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            scope: # 구글 로그인 성공 후, 구글로부터 넘겨받을 사용자 정보(권한)의 범위를 지정하는 리스트이다.
+              - profile
+              - email
 
 management:
   endpoints:
@@ -39,3 +47,7 @@ tiggle:
   jwt:
     access-token-ttl: ${TIGGLE_JWT_ACCESS_TOKEN_TTL:10m}
     refresh-token-ttl: ${TIGGLE_JWT_REFRESH_TOKEN_TTL:14d}
+  auth:
+    cookie:
+      secure: ${TIGGLE_AUTH_COOKIE_SECURE:true}
+    oauth2-request-ttl: ${TIGGLE_AUTH_OAUTH2_REQUEST_TTL:5m}

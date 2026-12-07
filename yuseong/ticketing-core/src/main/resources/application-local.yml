@@ -3,6 +3,13 @@ spring:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/tiggle}
     username: ${SPRING_DATASOURCE_USERNAME:tiggle}
     password: ${SPRING_DATASOURCE_PASSWORD}
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${GOOGLE_CLIENT_ID:local-dev-google-client-id}
+            client-secret: ${GOOGLE_CLIENT_SECRET:local-dev-google-client-secret}
 
 springdoc:
   api-docs:
@@ -13,3 +20,6 @@ springdoc:
 tiggle:
   jwt:
     secret: ${TIGGLE_JWT_SECRET:local-dev-only-tiggle-jwt-secret-key-change-in-production-32bytes}
+  auth:
+    cookie:
+      secure: ${TIGGLE_AUTH_COOKIE_SECURE:false}
