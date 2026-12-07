@@ -62,20 +62,21 @@ class DomainBoundaryArchTest {
                         "com.tiggle.core.payment..",
                         "com.tiggle.core.coupon..",
                         "com.tiggle.core.audit..")
-                .allowEmptyShould(true)
                 .check(classes);
     }
 
     @ArchTest
-    @DisplayName("도메인 계층은 presentation과 infrastructure에 의존하지 않는다")
-    void domainLayerDoesNotDependOnPresentationOrInfrastructure(JavaClasses classes) {
+    @DisplayName("도메인 계층은 application, presentation, infrastructure에 의존하지 않는다")
+    void domainLayerDoesNotDependOnApplicationPresentationOrInfrastructure(JavaClasses classes) {
         noClasses()
                 .that()
                 .resideInAPackage("com.tiggle.core.*.domain..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAnyPackage("com.tiggle.core.*.presentation..", "com.tiggle.core.*.infrastructure..")
-                .allowEmptyShould(true)
+                .resideInAnyPackage(
+                        "com.tiggle.core.*.application..",
+                        "com.tiggle.core.*.presentation..",
+                        "com.tiggle.core.*.infrastructure..")
                 .check(classes);
     }
 
@@ -86,7 +87,6 @@ class DomainBoundaryArchTest {
                 .that()
                 .areAnnotatedWith(RestController.class)
                 .should(implementDocsInterface())
-                .allowEmptyShould(true)
                 .check(classes);
     }
 
@@ -99,7 +99,6 @@ class DomainBoundaryArchTest {
                 .should()
                 .dependOnClassesThat()
                 .resideInAPackage("io.swagger.v3.oas.annotations..")
-                .allowEmptyShould(true)
                 .check(classes);
     }
 

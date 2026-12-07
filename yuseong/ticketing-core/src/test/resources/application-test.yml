@@ -1,0 +1,9 @@
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+tiggle:
+  jwt:
+    secret: test-only-tiggle-jwt-secret-key-at-least-32-bytes-long

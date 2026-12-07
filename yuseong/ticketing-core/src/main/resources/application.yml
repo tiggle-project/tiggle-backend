@@ -2,9 +2,6 @@ spring:
   application:
     name: ticketing-core
   datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/tiggle}
-    username: ${SPRING_DATASOURCE_USERNAME:tiggle}
-    password: ${SPRING_DATASOURCE_PASSWORD:}
     driver-class-name: org.postgresql.Driver
   jpa:
     hibernate:
@@ -34,12 +31,11 @@ management:
 
 springdoc:
   api-docs:
-    enabled: ${SPRINGDOC_API_DOCS_ENABLED:true}
+    enabled: ${SPRINGDOC_API_DOCS_ENABLED:false}
   swagger-ui:
-    enabled: ${SPRINGDOC_SWAGGER_UI_ENABLED:true}
+    enabled: ${SPRINGDOC_SWAGGER_UI_ENABLED:false}
 
 tiggle:
   jwt:
-    secret: ${TIGGLE_JWT_SECRET:local-dev-only-tiggle-jwt-secret-key-change-in-production-32bytes}
     access-token-ttl: ${TIGGLE_JWT_ACCESS_TOKEN_TTL:10m}
     refresh-token-ttl: ${TIGGLE_JWT_REFRESH_TOKEN_TTL:14d}
