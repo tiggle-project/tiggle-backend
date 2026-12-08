@@ -78,7 +78,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 return;
             }
 
-            AuthenticatedMember principal = new AuthenticatedMember(member.getId(), member.getRole());
+            AuthenticatedMember principal =
+                    new AuthenticatedMember(member.getId(), member.getRole(), claims.jti(), claims.expiresAt());
             List<SimpleGrantedAuthority> authorities = List.of(
                     new SimpleGrantedAuthority("ROLE_" + member.getRole().name()));
             UsernamePasswordAuthenticationToken authentication =

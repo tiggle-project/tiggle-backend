@@ -1,20 +1,36 @@
 package com.tiggle.core.auth.application;
 
+import com.tiggle.core.auth.domain.AccessTokenBlacklistStore;
+import com.tiggle.core.auth.domain.AuthErrorCode;
+import com.tiggle.core.auth.domain.AuthenticatedMember;
 import com.tiggle.core.auth.domain.IssuedToken;
 import com.tiggle.core.auth.domain.IssuedTokenPair;
+import com.tiggle.core.auth.domain.Member;
+import com.tiggle.core.auth.domain.MemberRepository;
+import com.tiggle.core.auth.domain.MemberStatus;
 import com.tiggle.core.auth.domain.RefreshTokenStore;
+import com.tiggle.core.auth.domain.TokenClaims;
+import com.tiggle.core.auth.domain.TokenType;
 import com.tiggle.core.auth.infrastructure.JwtTokenProvider;
+import com.tiggle.core.common.error.BusinessException;
+import java.time.Clock;
 import java.time.Duration;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-/** Access Token과 Refresh Token 발급 및 세션 저장을 조합하는 애플리케이션 서비스입니다. */
+/** Access Token과 Refresh Token 발급, 회전 재발급 및 로그아웃 세션 정리를 조합하는 애플리케이션 서비스입니다. */
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthTokenService {
 
     private final JwtTokenProvider jwtTokenProvider;
     private final RefreshTokenStore refreshTokenStore;
+    private final AccessTokenBlacklistStore accessTokenBlacklistStore;
+    private final MemberRepository memberRepository;
+    private final Clock clock;
 
     public IssuedTokenPair issueTokens(Long memberId) {
         IssuedToken accessToken = jwtTokenProvider.issueAccessToken(memberId);
@@ -22,5 +38,70 @@ public class AuthTokenService {
         Duration refreshTtl = Duration.between(refreshToken.issuedAt(), refreshToken.expiresAt());
         refreshTokenStore.save(memberId, refreshToken.jti(), refreshTtl);
         return new IssuedTokenPair(accessToken, refreshToken);
+    }
+
+    public IssuedTokenPair refreshTokens(String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            throw new BusinessException(AuthErrorCode.AUTHENTICATION_REQUIRED);
+        }
+
+        TokenClaims claims = jwtTokenProvider.parse(refreshToken, TokenType.REFRESH);
+        Long memberId = claims.memberId();
+
+        Member member = memberRepository.findById(memberId).orElse(null);
+        if (member == null || member.getStatus() != MemberStatus.ACTIVE) {
+            log.warn(
+                    "유효하지 않거나 탈퇴한 회원이 토큰 재발급을 시도했습니다. memberId={}, status={}",
+                    memberId,
+                    member == null ? "NOT_FOUND" : member.getStatus());
+            refreshTokenStore.deleteAll(memberId);
+            throw new BusinessException(AuthErrorCode.INVALID_TOKEN);
+        }
+
+        IssuedToken newRefreshToken = jwtTokenProvider.issueRefreshToken(memberId);
+        Duration refreshTtl = Duration.between(newRefreshToken.issuedAt(), newRefreshToken.expiresAt());
+        refreshTokenStore.rotate(memberId, claims.jti(), newRefreshToken.jti(), refreshTtl);
+
+        IssuedToken newAccessToken = jwtTokenProvider.issueAccessToken(memberId);
+        return new IssuedTokenPair(newAccessToken, newRefreshToken);
+    }
+
+    public void logout(AuthenticatedMember authenticatedMember, String refreshToken) {
+        Objects.requireNonNull(authenticatedMember, "authenticatedMember must not be null");
+
+        Duration remainingTtl = Duration.between(clock.instant(), authenticatedMember.accessTokenExpiresAt());
+        if (remainingTtl.isPositive()) {
+            accessTokenBlacklistStore.blacklist(authenticatedMember.accessTokenJti(), remainingTtl);
+        }
+
+        deleteRefreshSessionBestEffort(authenticatedMember.memberId(), refreshToken);
+    }
+
+    private void deleteRefreshSessionBestEffort(Long memberId, String refreshToken) {
+        if (refreshToken == null || refreshToken.isBlank()) {
+            log.warn("로그아웃 요청에 리프레시 토큰 쿠키가 없어 세션 삭제를 생략합니다. memberId={}", memberId);
+            return;
+        }
+
+        TokenClaims claims;
+        try {
+            claims = jwtTokenProvider.parse(refreshToken, TokenType.REFRESH);
+        } catch (BusinessException ex) {
+            log.warn(
+                    "로그아웃 요청의 리프레시 토큰이 유효하지 않아 세션 삭제를 생략합니다. memberId={}, code={}",
+                    memberId,
+                    ex.getErrorCode().getCode());
+            return;
+        }
+
+        if (!memberId.equals(claims.memberId())) {
+            log.warn(
+                    "로그아웃 요청의 리프레시 토큰 소유자가 일치하지 않아 세션 삭제를 생략합니다. authenticatedMemberId={}, tokenMemberId={}",
+                    memberId,
+                    claims.memberId());
+            return;
+        }
+
+        refreshTokenStore.delete(memberId, claims.jti());
     }
 }

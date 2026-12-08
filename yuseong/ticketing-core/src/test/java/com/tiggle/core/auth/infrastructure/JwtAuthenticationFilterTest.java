@@ -132,7 +132,8 @@ class JwtAuthenticationFilterTest {
 
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         assertThat(authentication).isNotNull();
-        assertThat(authentication.getPrincipal()).isEqualTo(new AuthenticatedMember(42L, Role.ORGANIZER));
+        assertThat(authentication.getPrincipal())
+                .isEqualTo(new AuthenticatedMember(42L, Role.ORGANIZER, "jti-1", NOW.plusSeconds(600)));
         assertThat(authentication.getAuthorities()).extracting("authority").containsExactly("ROLE_ORGANIZER");
         verify(filterChain).doFilter(request, response);
         verify(authenticationEntryPoint, never()).commence(any(), any(), any());
@@ -156,7 +157,8 @@ class JwtAuthenticationFilterTest {
 
         Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
         assertThat(authentication).isNotNull();
-        assertThat(authentication.getPrincipal()).isEqualTo(new AuthenticatedMember(42L, Role.BUYER));
+        assertThat(authentication.getPrincipal())
+                .isEqualTo(new AuthenticatedMember(42L, Role.BUYER, "jti-lower", NOW.plusSeconds(600)));
         verify(filterChain).doFilter(request, response);
         verify(authenticationEntryPoint, never()).commence(any(), any(), any());
     }
@@ -166,7 +168,7 @@ class JwtAuthenticationFilterTest {
     void failsWithInvalidTokenAndClearsExistingSecurityContext() throws Exception {
         SecurityContextHolder.getContext()
                 .setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
-                        new AuthenticatedMember(1L, Role.BUYER),
+                        new AuthenticatedMember(1L, Role.BUYER, "jti-existing", NOW.plusSeconds(600)),
                         null,
                         List.of(new SimpleGrantedAuthority("ROLE_BUYER"))));
 
