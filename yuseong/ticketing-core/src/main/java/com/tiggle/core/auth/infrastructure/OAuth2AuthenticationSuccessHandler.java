@@ -2,14 +2,12 @@ package com.tiggle.core.auth.infrastructure;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tiggle.core.auth.application.AuthTokenService;
-import com.tiggle.core.auth.domain.IssuedToken;
 import com.tiggle.core.auth.domain.IssuedTokenPair;
 import com.tiggle.core.auth.presentation.TokenResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -37,10 +35,7 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
         }
 
         IssuedTokenPair tokenPair = authTokenService.issueTokens(principal.getMemberId());
-        IssuedToken refreshToken = tokenPair.refreshToken();
-        Duration refreshTtl = Duration.between(refreshToken.issuedAt(), refreshToken.expiresAt());
-        ResponseCookie refreshCookie =
-                refreshTokenCookieManager.createRefreshTokenCookie(refreshToken.token(), refreshTtl);
+        ResponseCookie refreshCookie = refreshTokenCookieManager.createRefreshTokenCookie(tokenPair.refreshToken());
 
         response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
         response.setStatus(HttpStatus.OK.value());

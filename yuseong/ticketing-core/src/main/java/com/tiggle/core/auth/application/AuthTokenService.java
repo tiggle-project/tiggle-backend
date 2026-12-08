@@ -35,8 +35,7 @@ public class AuthTokenService {
     public IssuedTokenPair issueTokens(Long memberId) {
         IssuedToken accessToken = jwtTokenProvider.issueAccessToken(memberId);
         IssuedToken refreshToken = jwtTokenProvider.issueRefreshToken(memberId);
-        Duration refreshTtl = Duration.between(refreshToken.issuedAt(), refreshToken.expiresAt());
-        refreshTokenStore.save(memberId, refreshToken.jti(), refreshTtl);
+        refreshTokenStore.save(memberId, refreshToken.jti(), refreshToken.ttl());
         return new IssuedTokenPair(accessToken, refreshToken);
     }
 
@@ -59,8 +58,7 @@ public class AuthTokenService {
         }
 
         IssuedToken newRefreshToken = jwtTokenProvider.issueRefreshToken(memberId);
-        Duration refreshTtl = Duration.between(newRefreshToken.issuedAt(), newRefreshToken.expiresAt());
-        refreshTokenStore.rotate(memberId, claims.jti(), newRefreshToken.jti(), refreshTtl);
+        refreshTokenStore.rotate(memberId, claims.jti(), newRefreshToken.jti(), newRefreshToken.ttl());
 
         IssuedToken newAccessToken = jwtTokenProvider.issueAccessToken(memberId);
         return new IssuedTokenPair(newAccessToken, newRefreshToken);

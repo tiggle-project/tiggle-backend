@@ -1,6 +1,8 @@
 package com.tiggle.core.auth.infrastructure;
 
+import com.tiggle.core.auth.domain.IssuedToken;
 import java.time.Duration;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.http.ResponseCookie;
@@ -18,13 +20,14 @@ public class RefreshTokenCookieManager {
 
     private final AuthCookieProperties cookieProperties;
 
-    public ResponseCookie createRefreshTokenCookie(String refreshToken, Duration maxAge) {
-        return ResponseCookie.from(REFRESH_TOKEN_COOKIE_NAME, refreshToken)
+    public ResponseCookie createRefreshTokenCookie(IssuedToken refreshToken) {
+        Objects.requireNonNull(refreshToken, "refreshToken must not be null");
+        return ResponseCookie.from(REFRESH_TOKEN_COOKIE_NAME, refreshToken.token())
                 .httpOnly(true)
                 .secure(cookieProperties.secure())
                 .sameSite(SAME_SITE_LAX)
                 .path(REFRESH_TOKEN_COOKIE_PATH)
-                .maxAge(maxAge)
+                .maxAge(refreshToken.ttl())
                 .build();
     }
 
