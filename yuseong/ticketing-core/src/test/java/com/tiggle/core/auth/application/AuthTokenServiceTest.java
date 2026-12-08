@@ -271,6 +271,28 @@ class AuthTokenServiceTest {
         verify(refreshTokenStore, never()).delete(any(), any());
     }
 
+    @Test
+    @DisplayName("전체 토큰 무효화 시 해당 회원의 모든 Refresh 세션을 삭제하고 현재 Access Token을 블랙리스트에 등록한다")
+    void deletesAllRefreshSessionsAndBlacklistsCurrentAccessTokenOnRevokeAll() {
+        AuthenticatedMember member = new AuthenticatedMember(42L, Role.BUYER, "at-jti-withdraw", NOW.plusSeconds(480));
+
+        authTokenService.revokeAllTokens(member);
+
+        verify(refreshTokenStore).deleteAll(42L);
+        verify(accessTokenBlacklistStore).blacklist("at-jti-withdraw", Duration.ofSeconds(480));
+    }
+
+    @Test
+    @DisplayName("전체 토큰 무효화 시 Access Token의 남은 만료 시간이 0 이하이면 전체 Refresh 세션만 삭제한다")
+    void deletesAllRefreshSessionsAndSkipsBlacklistWhenAccessTokenExpiredOnRevokeAll() {
+        AuthenticatedMember member = new AuthenticatedMember(42L, Role.BUYER, "at-jti-expired", NOW.minusSeconds(1));
+
+        authTokenService.revokeAllTokens(member);
+
+        verify(refreshTokenStore).deleteAll(42L);
+        verify(accessTokenBlacklistStore, never()).blacklist(any(), any());
+    }
+
     private Member createActiveMember(Long id) {
         Member member = Member.builder()
                 .provider(SocialProvider.GOOGLE)

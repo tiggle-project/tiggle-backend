@@ -20,7 +20,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-/** Access Token과 Refresh Token 발급, 회전 재발급 및 로그아웃 세션 정리를 조합하는 애플리케이션 서비스입니다. */
+/** Access Token과 Refresh Token 발급, 회전 재발급, 로그아웃 및 탈퇴 시 전체 세션 무효화를 조합하는 애플리케이션 서비스입니다. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
@@ -67,12 +67,22 @@ public class AuthTokenService {
     public void logout(AuthenticatedMember authenticatedMember, String refreshToken) {
         Objects.requireNonNull(authenticatedMember, "authenticatedMember must not be null");
 
+        blacklistAccessToken(authenticatedMember);
+        deleteRefreshSessionBestEffort(authenticatedMember.memberId(), refreshToken);
+    }
+
+    public void revokeAllTokens(AuthenticatedMember authenticatedMember) {
+        Objects.requireNonNull(authenticatedMember, "authenticatedMember must not be null");
+
+        refreshTokenStore.deleteAll(authenticatedMember.memberId());
+        blacklistAccessToken(authenticatedMember);
+    }
+
+    private void blacklistAccessToken(AuthenticatedMember authenticatedMember) {
         Duration remainingTtl = Duration.between(clock.instant(), authenticatedMember.accessTokenExpiresAt());
         if (remainingTtl.isPositive()) {
             accessTokenBlacklistStore.blacklist(authenticatedMember.accessTokenJti(), remainingTtl);
         }
-
-        deleteRefreshSessionBestEffort(authenticatedMember.memberId(), refreshToken);
     }
 
     private void deleteRefreshSessionBestEffort(Long memberId, String refreshToken) {
