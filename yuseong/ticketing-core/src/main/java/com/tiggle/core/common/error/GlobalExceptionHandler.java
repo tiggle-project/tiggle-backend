@@ -7,17 +7,20 @@ import jakarta.validation.Path;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.MessageSourceResolvable;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestCookieException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
@@ -65,6 +68,20 @@ public class GlobalExceptionHandler {
                 .toList();
         CommonErrorCode errorCode = CommonErrorCode.INVALID_INPUT;
         log.warn("요청 파라미터의 제약 조건 검증에 실패했습니다: uri={}, violationCount={}", request.getRequestURI(), errors.size());
+        ProblemDetail problemDetail =
+                problemDetailFactory.create(errorCode, errorCode.getDefaultMessage(), request.getRequestURI(), errors);
+        return toProblemResponse(errorCode, problemDetail);
+    }
+
+    @ExceptionHandler(HandlerMethodValidationException.class)
+    public ResponseEntity<ProblemDetail> handleHandlerMethodValidation(
+            HandlerMethodValidationException ex, HttpServletRequest request) {
+        List<FieldErrorDetail> errors = ex.getParameterValidationResults().stream()
+                .flatMap(
+                        result -> result.getResolvableErrors().stream().map(error -> toFieldErrorDetail(result, error)))
+                .toList();
+        CommonErrorCode errorCode = CommonErrorCode.INVALID_INPUT;
+        log.warn("메서드 파라미터 검증에 실패했습니다: uri={}, errorCount={}", request.getRequestURI(), errors.size());
         ProblemDetail problemDetail =
                 problemDetailFactory.create(errorCode, errorCode.getDefaultMessage(), request.getRequestURI(), errors);
         return toProblemResponse(errorCode, problemDetail);
@@ -120,6 +137,17 @@ public class GlobalExceptionHandler {
 
     private FieldErrorDetail toFieldErrorDetail(ConstraintViolation<?> violation) {
         return new FieldErrorDetail(extractFieldName(violation), resolveReason(violation.getMessage()));
+    }
+
+    private FieldErrorDetail toFieldErrorDetail(ParameterValidationResult result, MessageSourceResolvable error) {
+        String fieldName;
+        if (error instanceof FieldError fieldError) {
+            fieldName = fieldError.getField();
+        } else {
+            String parameterName = result.getMethodParameter().getParameterName();
+            fieldName = (parameterName == null || parameterName.isBlank()) ? "parameter" : parameterName;
+        }
+        return new FieldErrorDetail(fieldName, resolveReason(error.getDefaultMessage()));
     }
 
     private String extractFieldName(ConstraintViolation<?> violation) {

@@ -132,6 +132,24 @@ class JwtTokenProviderTest {
                 .isInstanceOf(IllegalArgumentException.class);
     }
 
+    @Test
+    @DisplayName("JwtProperties의 accessTokenTtl이나 refreshTokenTtl이 null이거나 0 이하이면 생성 시 예외가 발생한다")
+    void jwtPropertiesRejectsNullOrNonPositiveTtl() {
+        assertThatThrownBy(() -> new JwtProperties(TEST_SECRET, null, REFRESH_TTL))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new JwtProperties(TEST_SECRET, Duration.ZERO, REFRESH_TTL))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new JwtProperties(TEST_SECRET, Duration.ofSeconds(-1), REFRESH_TTL))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThatThrownBy(() -> new JwtProperties(TEST_SECRET, ACCESS_TTL, null))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new JwtProperties(TEST_SECRET, ACCESS_TTL, Duration.ZERO))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new JwtProperties(TEST_SECRET, ACCESS_TTL, Duration.ofSeconds(-1)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
     private JwtTokenProvider createProvider(String secret, Instant now) {
         JwtProperties properties = new JwtProperties(secret, ACCESS_TTL, REFRESH_TTL);
         Clock fixedClock = Clock.fixed(now, ZoneOffset.UTC);

@@ -1,5 +1,6 @@
 package com.tiggle.core.common.error;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.matchesPattern;
@@ -10,10 +11,15 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import com.tiggle.core.common.config.TimeConfig;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 import org.junit.jupiter.api.DisplayName;
@@ -29,16 +35,21 @@ import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @WebMvcTest(
-        controllers = GlobalExceptionHandlerTest.TestController.class,
+        controllers = {
+            GlobalExceptionHandlerTest.TestController.class,
+            GlobalExceptionHandlerTest.MethodValidationController.class
+        },
         excludeAutoConfiguration = {
             SecurityAutoConfiguration.class,
             SecurityFilterAutoConfiguration.class,
@@ -46,7 +57,13 @@ import org.springframework.web.bind.annotation.RestController;
             OAuth2ClientWebSecurityAutoConfiguration.class
         },
         excludeFilters = @ComponentScan.Filter(type = FilterType.REGEX, pattern = "com\\.tiggle\\.core\\.auth\\..*"))
-@Import({GlobalExceptionHandler.class, ProblemDetailFactory.class, GlobalExceptionHandlerTest.TestController.class})
+@Import({
+    TimeConfig.class,
+    GlobalExceptionHandler.class,
+    ProblemDetailFactory.class,
+    GlobalExceptionHandlerTest.TestController.class,
+    GlobalExceptionHandlerTest.MethodValidationController.class
+})
 class GlobalExceptionHandlerTest {
 
     private static final String UTC_ISO_8601_PATTERN = "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$";
@@ -103,6 +120,30 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    @DisplayName("@Validated 없는 컨트롤러의 메서드 파라미터 검증 실패 시 400과 errors 배열을 반환한다")
+    void handlerMethodValidationReturnsFieldErrors() throws Exception {
+        mockMvc.perform(get("/test/method-validation/0").param("page", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.instance").value("/test/method-validation/0"))
+                .andExpect(jsonPath("$.code").value("COMMON_INVALID_INPUT"))
+                .andExpect(jsonPath("$.errors[*].field", containsInAnyOrder("memberId", "page")))
+                .andExpect(jsonPath("$.errors[*].reason", containsInAnyOrder("회원 ID는 양수여야 합니다.", "페이지는 1 이상이어야 합니다.")));
+    }
+
+    @Test
+    @DisplayName("ProblemDetailFactory는 주입받은 Clock의 시각을 timestamp로 기록한다")
+    void problemDetailFactoryUsesInjectedClock() {
+        Instant fixedTime = Instant.parse("2026-12-09T09:30:00Z");
+        ProblemDetailFactory factory = new ProblemDetailFactory(Clock.fixed(fixedTime, ZoneOffset.UTC));
+
+        ProblemDetail problemDetail = factory.create(CommonErrorCode.INVALID_INPUT, null, "/test/clock");
+
+        assertThat(problemDetail.getProperties()).containsEntry("timestamp", fixedTime);
+    }
+
+    @Test
     @DisplayName("잘못된 JSON 본문 요청 시 400과 COMMON_INVALID_INPUT을 반환한다")
     void malformedJsonReturnsBadRequest() throws Exception {
         mockMvc.perform(post("/test/valid")
@@ -156,6 +197,17 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/test/error")
         String throwUnhandledException() {
             throw new RuntimeException("sensitive db error");
+        }
+    }
+
+    @RestController
+    static class MethodValidationController {
+
+        @GetMapping("/test/method-validation/{memberId}")
+        long validateMethodParameters(
+                @PathVariable @Positive(message = "회원 ID는 양수여야 합니다.") long memberId,
+                @RequestParam @Min(value = 1, message = "페이지는 1 이상이어야 합니다.") int page) {
+            return memberId + page;
         }
     }
 
