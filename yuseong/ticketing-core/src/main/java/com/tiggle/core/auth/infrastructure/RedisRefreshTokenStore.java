@@ -3,6 +3,7 @@ package com.tiggle.core.auth.infrastructure;
 import com.tiggle.core.auth.domain.AuthErrorCode;
 import com.tiggle.core.auth.domain.RefreshTokenStore;
 import com.tiggle.core.common.error.BusinessException;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
@@ -18,7 +19,7 @@ import org.springframework.stereotype.Component;
 public class RedisRefreshTokenStore implements RefreshTokenStore {
 
     private static final String TOKEN_KEY_PREFIX = "auth:rt:";
-    private static final String USER_SET_KEY_PREFIX = "auth:user-rt:";
+    private static final String USER_INDEX_KEY_PREFIX = "auth:user-rt:";
     private static final String ACTIVE_PREFIX = "ACTIVE:";
 
     private static final String RESULT_ROTATED = "ROTATED";
@@ -26,10 +27,12 @@ public class RedisRefreshTokenStore implements RefreshTokenStore {
     private static final String RESULT_REUSED = "REUSED";
 
     private final StringRedisTemplate stringRedisTemplate;
+    private final Clock clock;
     private final DefaultRedisScript<String> rotateScript;
 
-    public RedisRefreshTokenStore(StringRedisTemplate stringRedisTemplate) {
+    public RedisRefreshTokenStore(StringRedisTemplate stringRedisTemplate, Clock clock) {
         this.stringRedisTemplate = Objects.requireNonNull(stringRedisTemplate, "stringRedisTemplate must not be null");
+        this.clock = Objects.requireNonNull(clock, "clock must not be null");
         this.rotateScript = loadRotateScript();
     }
 
@@ -39,10 +42,14 @@ public class RedisRefreshTokenStore implements RefreshTokenStore {
         validateJti(jti, "jti");
         validatePositiveTtl(ttl);
 
-        String userSetKey = userSetKey(memberId);
+        String userIndexKey = userIndexKey(memberId);
+        long nowEpochMillis = clock.millis();
+        long expiresAtEpochMillis = nowEpochMillis + ttl.toMillis();
         stringRedisTemplate.opsForValue().set(tokenKey(jti), activeValue(memberId), ttl);
-        stringRedisTemplate.opsForSet().add(userSetKey, jti);
-        stringRedisTemplate.expire(userSetKey, ttl);
+        stringRedisTemplate.opsForZSet().removeRangeByScore(userIndexKey, Double.NEGATIVE_INFINITY, (double)
+                nowEpochMillis);
+        stringRedisTemplate.opsForZSet().add(userIndexKey, jti, (double) expiresAtEpochMillis);
+        stringRedisTemplate.expire(userIndexKey, ttl);
     }
 
     @Override
@@ -52,13 +59,17 @@ public class RedisRefreshTokenStore implements RefreshTokenStore {
         validateJti(newJti, "newJti");
         validatePositiveTtl(ttl);
 
+        long nowEpochMillis = clock.millis();
+        long expiresAtEpochMillis = nowEpochMillis + ttl.toMillis();
         String result = stringRedisTemplate.execute(
                 rotateScript,
-                List.of(tokenKey(oldJti), tokenKey(newJti), userSetKey(memberId)),
+                List.of(tokenKey(oldJti), tokenKey(newJti), userIndexKey(memberId)),
                 String.valueOf(memberId),
                 newJti,
                 String.valueOf(ttl.toMillis()),
-                TOKEN_KEY_PREFIX);
+                TOKEN_KEY_PREFIX,
+                String.valueOf(nowEpochMillis),
+                String.valueOf(expiresAtEpochMillis));
 
         if (RESULT_ROTATED.equals(result)) {
             return;
@@ -79,20 +90,20 @@ public class RedisRefreshTokenStore implements RefreshTokenStore {
         validateJti(jti, "jti");
 
         stringRedisTemplate.delete(tokenKey(jti));
-        stringRedisTemplate.opsForSet().remove(userSetKey(memberId), jti);
+        stringRedisTemplate.opsForZSet().remove(userIndexKey(memberId), jti);
     }
 
     @Override
     public void deleteAll(Long memberId) {
         Objects.requireNonNull(memberId, "memberId must not be null");
 
-        String userSetKey = userSetKey(memberId);
-        Set<String> jtis = stringRedisTemplate.opsForSet().members(userSetKey);
+        String userIndexKey = userIndexKey(memberId);
+        Set<String> jtis = stringRedisTemplate.opsForZSet().range(userIndexKey, 0, -1);
         if (jtis != null && !jtis.isEmpty()) {
             List<String> tokenKeys = jtis.stream().map(this::tokenKey).toList();
             stringRedisTemplate.delete(tokenKeys);
         }
-        stringRedisTemplate.delete(userSetKey);
+        stringRedisTemplate.delete(userIndexKey);
     }
 
     private DefaultRedisScript<String> loadRotateScript() {
@@ -106,8 +117,8 @@ public class RedisRefreshTokenStore implements RefreshTokenStore {
         return TOKEN_KEY_PREFIX + jti;
     }
 
-    private String userSetKey(Long memberId) {
-        return USER_SET_KEY_PREFIX + memberId;
+    private String userIndexKey(Long memberId) {
+        return USER_INDEX_KEY_PREFIX + memberId;
     }
 
     private String activeValue(Long memberId) {

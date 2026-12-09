@@ -8,14 +8,17 @@ import com.tiggle.core.auth.domain.AuthErrorCode;
 import com.tiggle.core.auth.domain.RefreshTokenStore;
 import com.tiggle.core.common.error.BusinessException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -35,6 +38,14 @@ class RedisRefreshTokenStoreIntegrationTest {
     @Autowired
     private StringRedisTemplate stringRedisTemplate;
 
+    @BeforeEach
+    void setUp() {
+        Set<String> authKeys = stringRedisTemplate.keys("auth:*");
+        if (authKeys != null && !authKeys.isEmpty()) {
+            stringRedisTemplate.delete(authKeys);
+        }
+    }
+
     @Test
     @DisplayName("활성 Refresh Token을 회전하면 기존 토큰은 USED로 전이되고 새 활성 토큰이 저장된다")
     void rotatesActiveTokenToUsedAndStoresNewActiveToken() {
@@ -47,7 +58,7 @@ class RedisRefreshTokenStoreIntegrationTest {
 
         assertThat(stringRedisTemplate.opsForValue().get("auth:rt:" + oldJti)).isEqualTo("USED:" + memberId);
         assertThat(stringRedisTemplate.opsForValue().get("auth:rt:" + newJti)).isEqualTo("ACTIVE:" + memberId);
-        assertThat(stringRedisTemplate.opsForSet().members("auth:user-rt:" + memberId))
+        assertThat(stringRedisTemplate.opsForZSet().range("auth:user-rt:" + memberId, 0, -1))
                 .contains(oldJti, newJti);
     }
 
@@ -163,7 +174,7 @@ class RedisRefreshTokenStoreIntegrationTest {
 
         assertThat(stringRedisTemplate.hasKey("auth:rt:" + targetJti)).isFalse();
         assertThat(stringRedisTemplate.opsForValue().get("auth:rt:" + otherJti)).isEqualTo("ACTIVE:" + memberId);
-        assertThat(stringRedisTemplate.opsForSet().members("auth:user-rt:" + memberId))
+        assertThat(stringRedisTemplate.opsForZSet().range("auth:user-rt:" + memberId, 0, -1))
                 .containsExactly(otherJti);
     }
 
@@ -181,5 +192,49 @@ class RedisRefreshTokenStoreIntegrationTest {
         assertThat(stringRedisTemplate.hasKey("auth:rt:" + jti1)).isFalse();
         assertThat(stringRedisTemplate.hasKey("auth:rt:" + jti2)).isFalse();
         assertThat(stringRedisTemplate.hasKey("auth:user-rt:" + memberId)).isFalse();
+    }
+
+    @Test
+    @DisplayName("새 Refresh Token을 저장할 때 세션 인덱스에서 만료 시각이 지난 과거 jti가 자동 제거된다")
+    void saveRemovesExpiredEntriesFromSessionIndex() {
+        Long memberId = 1008L;
+        String userIndexKey = "auth:user-rt:" + memberId;
+        String expiredJti = UUID.randomUUID().toString();
+        String activeJti = UUID.randomUUID().toString();
+        String newJti = UUID.randomUUID().toString();
+
+        refreshTokenStore.save(memberId, activeJti, REFRESH_TTL);
+        long pastScore = Instant.now().minusSeconds(10).toEpochMilli();
+        stringRedisTemplate.opsForZSet().add(userIndexKey, expiredJti, pastScore);
+
+        refreshTokenStore.save(memberId, newJti, REFRESH_TTL);
+
+        assertThat(stringRedisTemplate.opsForZSet().range(userIndexKey, 0, -1))
+                .containsExactlyInAnyOrder(activeJti, newJti);
+        assertThat(stringRedisTemplate.opsForZSet().score(userIndexKey, newJti))
+                .isNotNull()
+                .isGreaterThan((double) System.currentTimeMillis());
+    }
+
+    @Test
+    @DisplayName("Refresh Token을 회전할 때 세션 인덱스에서 만료 시각이 지난 과거 jti가 자동 제거된다")
+    void rotateRemovesExpiredEntriesFromSessionIndex() {
+        Long memberId = 1009L;
+        String userIndexKey = "auth:user-rt:" + memberId;
+        String expiredJti = UUID.randomUUID().toString();
+        String oldJti = UUID.randomUUID().toString();
+        String newJti = UUID.randomUUID().toString();
+
+        refreshTokenStore.save(memberId, oldJti, REFRESH_TTL);
+        long pastScore = Instant.now().minusSeconds(10).toEpochMilli();
+        stringRedisTemplate.opsForZSet().add(userIndexKey, expiredJti, pastScore);
+
+        refreshTokenStore.rotate(memberId, oldJti, newJti, REFRESH_TTL);
+
+        assertThat(stringRedisTemplate.opsForZSet().range(userIndexKey, 0, -1))
+                .containsExactlyInAnyOrder(oldJti, newJti);
+        assertThat(stringRedisTemplate.opsForZSet().score(userIndexKey, newJti))
+                .isNotNull()
+                .isGreaterThan((double) System.currentTimeMillis());
     }
 }
