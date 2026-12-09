@@ -8,6 +8,7 @@ import com.tiggle.core.common.error.BusinessException;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.JwtException;
+import io.jsonwebtoken.JwtParser;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import java.nio.charset.StandardCharsets;
@@ -30,6 +31,7 @@ public class JwtTokenProvider {
     private static final String CLAIM_TOKEN_TYPE = "typ";
 
     private final SecretKey signingKey;
+    private final JwtParser jwtParser;
     private final JwtProperties properties;
     private final Clock clock;
 
@@ -42,6 +44,10 @@ public class JwtTokenProvider {
             throw new IllegalArgumentException("JWT 시크릿 키는 HS256 기준 최소 32바이트(256비트) 이상이어야 합니다.");
         }
         this.signingKey = Keys.hmacShaKeyFor(secretBytes);
+        this.jwtParser = Jwts.parser()
+                .verifyWith(signingKey)
+                .clock(() -> Date.from(clock.instant()))
+                .build();
     }
 
     public IssuedToken issueAccessToken(Long memberId) {
@@ -57,12 +63,7 @@ public class JwtTokenProvider {
             throw new BusinessException(AuthErrorCode.INVALID_TOKEN);
         }
         try {
-            Claims claims = Jwts.parser()
-                    .verifyWith(signingKey)
-                    .clock(() -> Date.from(clock.instant()))
-                    .build()
-                    .parseSignedClaims(token)
-                    .getPayload();
+            Claims claims = jwtParser.parseSignedClaims(token).getPayload();
             return toTokenClaims(claims, expectedType);
         } catch (ExpiredJwtException e) {
             throw new BusinessException(AuthErrorCode.EXPIRED_TOKEN);

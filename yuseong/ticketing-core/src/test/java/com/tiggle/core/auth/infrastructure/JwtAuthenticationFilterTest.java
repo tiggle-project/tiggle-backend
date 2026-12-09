@@ -87,6 +87,42 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
+    @DisplayName("POST /api/v1/auth/token/refresh와 공개 경로는 만료된 Bearer 헤더가 있어도 필터를 건너뛴다")
+    void skipsFilterForTokenRefreshAndPublicEndpointsEvenWithInvalidBearerHeader() throws Exception {
+        MockHttpServletRequest refreshRequest = new MockHttpServletRequest("POST", "/api/v1/auth/token/refresh");
+        refreshRequest.addHeader(HttpHeaders.AUTHORIZATION, "Bearer expired-access-token");
+        MockHttpServletResponse refreshResponse = new MockHttpServletResponse();
+
+        filter.doFilter(refreshRequest, refreshResponse, filterChain);
+
+        MockHttpServletRequest healthRequest = new MockHttpServletRequest("GET", "/actuator/health");
+        healthRequest.addHeader(HttpHeaders.AUTHORIZATION, "Bearer invalid-access-token");
+        MockHttpServletResponse healthResponse = new MockHttpServletResponse();
+
+        filter.doFilter(healthRequest, healthResponse, filterChain);
+
+        MockHttpServletRequest oauthRequest = new MockHttpServletRequest("GET", "/oauth2/authorization/google");
+        oauthRequest.addHeader(HttpHeaders.AUTHORIZATION, "Bearer invalid-access-token");
+        MockHttpServletResponse oauthResponse = new MockHttpServletResponse();
+
+        filter.doFilter(oauthRequest, oauthResponse, filterChain);
+
+        verify(jwtTokenProvider, never()).parse(any(), any());
+        verify(authenticationEntryPoint, never()).commence(any(), any(), any());
+        verify(filterChain).doFilter(refreshRequest, refreshResponse);
+        verify(filterChain).doFilter(healthRequest, healthResponse);
+        verify(filterChain).doFilter(oauthRequest, oauthResponse);
+    }
+
+    @Test
+    @DisplayName("GET /api/v1/auth/token/refresh처럼 메서드가 다르면 필터 제외 대상이 아니다")
+    void doesNotSkipFilterWhenHttpMethodDoesNotMatchRefreshEndpoint() {
+        MockHttpServletRequest getRefreshRequest = new MockHttpServletRequest("GET", "/api/v1/auth/token/refresh");
+
+        assertThat(filter.shouldNotFilter(getRefreshRequest)).isFalse();
+    }
+
+    @Test
     @DisplayName("Authorization 헤더가 Bearer 형식이 아니면 인증을 설정하지 않고 다음 필터로 통과시킨다")
     void passesThroughWithNonBearerHeader() throws Exception {
         MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/members/me");

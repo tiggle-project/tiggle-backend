@@ -4,6 +4,7 @@ import com.tiggle.core.auth.domain.AccessTokenBlacklistStore;
 import com.tiggle.core.auth.domain.MemberRepository;
 import com.tiggle.core.auth.domain.Role;
 import jakarta.servlet.DispatcherType;
+import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -21,15 +22,15 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @RequiredArgsConstructor
 public class SecurityConfig {
 
-    private static final String[] PUBLIC_ENDPOINTS = {
-        "/actuator/health",
-        "/actuator/health/**",
-        "/v3/api-docs/**",
-        "/swagger-ui/**",
-        "/swagger-ui.html",
-        "/oauth2/**",
-        "/login/oauth2/**"
-    };
+    static final String TOKEN_REFRESH_PATH = "/api/v1/auth/token/refresh";
+    static final List<String> PUBLIC_ENDPOINTS = List.of(
+            "/actuator/health",
+            "/actuator/health/**",
+            "/v3/api-docs/**",
+            "/swagger-ui/**",
+            "/swagger-ui.html",
+            "/oauth2/**",
+            "/login/oauth2/**");
 
     private final JwtTokenProvider jwtTokenProvider;
     private final AccessTokenBlacklistStore blacklistStore;
@@ -56,9 +57,9 @@ public class SecurityConfig {
                         .accessDeniedHandler(restAccessDeniedHandler))
                 .authorizeHttpRequests(auth -> auth.dispatcherTypeMatchers(DispatcherType.ERROR)
                         .permitAll()
-                        .requestMatchers(PUBLIC_ENDPOINTS)
+                        .requestMatchers(PUBLIC_ENDPOINTS.toArray(String[]::new))
                         .permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/v1/auth/token/refresh")
+                        .requestMatchers(HttpMethod.POST, TOKEN_REFRESH_PATH)
                         .permitAll()
                         .requestMatchers("/api/v1/admin/**")
                         .hasRole(Role.ADMIN.name())

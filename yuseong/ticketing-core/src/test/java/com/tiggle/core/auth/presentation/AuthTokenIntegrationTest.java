@@ -106,6 +106,32 @@ class AuthTokenIntegrationTest {
     }
 
     @Test
+    @DisplayName("만료되거나 유효하지 않은 Authorization Bearer 헤더가 함께 전달되어도 토큰 재발급은 정상 성공한다")
+    void refreshesTokensEvenWhenInvalidBearerHeaderIsPresent() throws Exception {
+        Member member = saveBuyer("refresh-expired-header", "refresh-expired@tiggle.dev", "만료헤더회원");
+        IssuedTokenPair initialPair = authTokenService.issueTokens(member.getId());
+
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(HttpHeaders.AUTHORIZATION, "Bearer expired-or-invalid-access-token");
+        headers.add(
+                HttpHeaders.COOKIE,
+                RefreshTokenCookieManager.REFRESH_TOKEN_COOKIE_NAME
+                        + "="
+                        + initialPair.refreshToken().token());
+
+        ResponseEntity<String> response =
+                restTemplate.exchange(REFRESH_PATH, HttpMethod.POST, new HttpEntity<>(headers), String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode body = objectMapper.readTree(response.getBody());
+        String newAccessToken = body.path("accessToken").asText();
+        assertThat(newAccessToken).isNotBlank();
+        assertThat(response.getHeaders().getFirst(HttpHeaders.SET_COOKIE))
+                .isNotNull()
+                .contains(RefreshTokenCookieManager.REFRESH_TOKEN_COOKIE_NAME + "=");
+    }
+
+    @Test
     @DisplayName("이미 회전되어 사용된 이전 Refresh Token을 재사용하면 401과 만료 쿠키를 반환하고 해당 사용자의 모든 세션을 무효화한다")
     void detectsRefreshTokenReuseAndInvalidatesAllUserSessions() throws Exception {
         Member member = saveBuyer("reuse-1", "reuse1@tiggle.dev", "재사용회원");

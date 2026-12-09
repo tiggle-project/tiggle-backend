@@ -84,6 +84,14 @@ class AuthSecurityIntegrationTest {
     }
 
     @Test
+    @DisplayName("공개 경로는 유효하지 않은 Authorization Bearer 헤더가 포함되어도 401로 차단되지 않는다")
+    void publicEndpointsAreAccessibleEvenWithInvalidBearerHeader() {
+        ResponseEntity<String> response = getWithBearerToken("/actuator/health", "expired-or-invalid-token");
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
     @DisplayName("유효한 Access Token으로 GET /api/v1/members/me 호출 시 200 OK와 회원 정보를 반환한다")
     void getMyInfoReturnsMemberProfileWithValidAccessToken() throws Exception {
         Member member = saveBuyer("buyer-1", "buyer1@tiggle.dev", "구매자");
