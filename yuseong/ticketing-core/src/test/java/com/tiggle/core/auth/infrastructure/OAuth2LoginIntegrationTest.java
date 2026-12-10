@@ -21,6 +21,7 @@ import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
@@ -87,6 +88,10 @@ class OAuth2LoginIntegrationTest {
     @BeforeEach
     void setUp() {
         memberRepository.deleteAll();
+        Set<String> authKeys = stringRedisTemplate.keys("auth:*");
+        if (authKeys != null && !authKeys.isEmpty()) {
+            stringRedisTemplate.delete(authKeys);
+        }
         USER_INFO_RESPONSE.set("""
                 {"sub":"google-new-1","email":"newbuyer@tiggle.dev","name":"신규구매자"}
                 """);
@@ -96,11 +101,13 @@ class OAuth2LoginIntegrationTest {
     @Test
     @DisplayName("신규 사용자가 Google OAuth2 로그인에 성공하면 BUYER로 가입되고 Access Token JSON과 Refresh 쿠키가 발급된다")
     void newUserRegistersAsBuyerAndReceivesTokensAndCanAccessMe() throws Exception {
-        String state = startOAuth2AuthorizationAndExtractState();
-        String redisKey = RedisOAuth2AuthorizationRequestRepository.KEY_PREFIX + state;
+        AuthorizationStart start = startOAuth2Authorization();
+        String redisKey =
+                RedisOAuth2AuthorizationRequestRepository.KEY_PREFIX + start.bindingToken() + ":" + start.state();
         assertThat(stringRedisTemplate.hasKey(redisKey)).isTrue();
 
-        ResponseEntity<String> callbackResponse = completeOAuth2Callback("valid-auth-code", state);
+        ResponseEntity<String> callbackResponse =
+                completeOAuth2Callback("valid-auth-code", start.state(), start.bindingToken());
 
         assertThat(callbackResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(callbackResponse.getHeaders().getContentType()).isNotNull();
@@ -115,8 +122,16 @@ class OAuth2LoginIntegrationTest {
         assertThat(tokenBody.path("expiresIn").asLong()).isEqualTo(600L);
 
         List<String> setCookies = callbackResponse.getHeaders().get(HttpHeaders.SET_COOKIE);
-        assertThat(setCookies).isNotNull().hasSize(1);
-        String refreshCookie = setCookies.getFirst();
+        assertThat(setCookies).isNotNull();
+        String expiredBindingCookie =
+                findSetCookie(setCookies, RedisOAuth2AuthorizationRequestRepository.BINDING_COOKIE_NAME);
+        assertThat(expiredBindingCookie)
+                .contains("Max-Age=0")
+                .contains("HttpOnly")
+                .contains("Path=/login/oauth2/code")
+                .contains("SameSite=Lax");
+
+        String refreshCookie = findSetCookie(setCookies, RefreshTokenCookieManager.REFRESH_TOKEN_COOKIE_NAME);
         assertThat(refreshCookie).contains("refresh_token=");
         assertThat(refreshCookie).contains("HttpOnly");
         assertThat(refreshCookie).contains("Path=/api/v1/auth");
@@ -154,8 +169,9 @@ class OAuth2LoginIntegrationTest {
                 {"sub":"google-existing-1","email":"updated@tiggle.dev","name":"변경된이름"}
                 """);
 
-        String state = startOAuth2AuthorizationAndExtractState();
-        ResponseEntity<String> callbackResponse = completeOAuth2Callback("existing-code", state);
+        AuthorizationStart start = startOAuth2Authorization();
+        ResponseEntity<String> callbackResponse =
+                completeOAuth2Callback("existing-code", start.state(), start.bindingToken());
 
         assertThat(callbackResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(memberRepository.count()).isEqualTo(1L);
@@ -188,8 +204,9 @@ class OAuth2LoginIntegrationTest {
                 {"sub":"google-withdrawn-1","email":"rejoined@tiggle.dev","name":"재가입회원"}
                 """);
 
-        String state = startOAuth2AuthorizationAndExtractState();
-        ResponseEntity<String> callbackResponse = completeOAuth2Callback("rejoin-code", state);
+        AuthorizationStart start = startOAuth2Authorization();
+        ResponseEntity<String> callbackResponse =
+                completeOAuth2Callback("rejoin-code", start.state(), start.bindingToken());
 
         assertThat(callbackResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         assertThat(memberRepository.count()).isEqualTo(2L);
@@ -208,23 +225,52 @@ class OAuth2LoginIntegrationTest {
     @Test
     @DisplayName("잘못된 state 파라미터로 콜백을 호출하면 401 AUTH_OAUTH2_AUTHENTICATION_FAILED ProblemDetail을 반환한다")
     void returns401ProblemDetailWhenStateIsInvalid() throws Exception {
-        ResponseEntity<String> response = completeOAuth2Callback("some-code", "non-existent-state");
+        AuthorizationStart start = startOAuth2Authorization();
+        ResponseEntity<String> response =
+                completeOAuth2Callback("some-code", "non-existent-state", start.bindingToken());
 
         assertOAuth2FailureProblemDetail(response);
     }
 
     @Test
+    @DisplayName("바인딩 쿠키 없이 콜백을 호출하면 Login CSRF로 간주해 401 ProblemDetail로 차단한다")
+    void returns401ProblemDetailWhenBindingCookieIsMissing() throws Exception {
+        AuthorizationStart start = startOAuth2Authorization();
+
+        ResponseEntity<String> response = completeOAuth2Callback("valid-code", start.state(), null);
+
+        assertOAuth2FailureProblemDetail(response);
+        assertThat(memberRepository.count()).isZero();
+    }
+
+    @Test
+    @DisplayName("다른 브라우저의 바인딩 쿠키로 콜백을 호출하면 Login CSRF로 간주해 401 ProblemDetail로 차단한다")
+    void returns401ProblemDetailWhenBindingCookieDoesNotMatch() throws Exception {
+        AuthorizationStart start = startOAuth2Authorization();
+
+        ResponseEntity<String> response = completeOAuth2Callback("valid-code", start.state(), "forged-binding-token");
+
+        assertOAuth2FailureProblemDetail(response);
+        assertThat(memberRepository.count()).isZero();
+    }
+
+    @Test
     @DisplayName("사용자가 소셜 로그인 동의를 취소하면 401 AUTH_OAUTH2_AUTHENTICATION_FAILED ProblemDetail을 반환한다")
     void returns401ProblemDetailWhenUserCancelsAuthorization() throws Exception {
-        String state = startOAuth2AuthorizationAndExtractState();
+        AuthorizationStart start = startOAuth2Authorization();
         URI callbackUri = UriComponentsBuilder.fromUriString(baseUrl() + "/login/oauth2/code/google")
                 .queryParam("error", "access_denied")
-                .queryParam("state", state)
+                .queryParam("state", start.state())
                 .build()
                 .encode()
                 .toUri();
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(
+                HttpHeaders.COOKIE,
+                RedisOAuth2AuthorizationRequestRepository.BINDING_COOKIE_NAME + "=" + start.bindingToken());
 
-        ResponseEntity<String> response = noRedirectRestTemplate.getForEntity(callbackUri, String.class);
+        ResponseEntity<String> response =
+                noRedirectRestTemplate.exchange(callbackUri, HttpMethod.GET, new HttpEntity<>(headers), String.class);
 
         assertOAuth2FailureProblemDetail(response);
     }
@@ -235,9 +281,10 @@ class OAuth2LoginIntegrationTest {
         USER_INFO_RESPONSE.set("""
                 {"sub":"google-no-email","name":"이메일없음"}
                 """);
-        String state = startOAuth2AuthorizationAndExtractState();
+        AuthorizationStart start = startOAuth2Authorization();
 
-        ResponseEntity<String> response = completeOAuth2Callback("missing-email-code", state);
+        ResponseEntity<String> response =
+                completeOAuth2Callback("missing-email-code", start.state(), start.bindingToken());
 
         assertOAuth2FailureProblemDetail(response);
         assertThat(memberRepository.count()).isZero();
@@ -246,16 +293,18 @@ class OAuth2LoginIntegrationTest {
     @Test
     @DisplayName("이미 소비된 state로 콜백을 재요청하면 401 AUTH_OAUTH2_AUTHENTICATION_FAILED ProblemDetail을 반환한다")
     void returns401ProblemDetailWhenStateIsReplayed() throws Exception {
-        String state = startOAuth2AuthorizationAndExtractState();
-        ResponseEntity<String> firstResponse = completeOAuth2Callback("valid-code", state);
+        AuthorizationStart start = startOAuth2Authorization();
+        ResponseEntity<String> firstResponse =
+                completeOAuth2Callback("valid-code", start.state(), start.bindingToken());
         assertThat(firstResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
 
-        ResponseEntity<String> replayedResponse = completeOAuth2Callback("valid-code", state);
+        ResponseEntity<String> replayedResponse =
+                completeOAuth2Callback("valid-code", start.state(), start.bindingToken());
 
         assertOAuth2FailureProblemDetail(replayedResponse);
     }
 
-    private String startOAuth2AuthorizationAndExtractState() {
+    private AuthorizationStart startOAuth2Authorization() {
         ResponseEntity<String> response =
                 noRedirectRestTemplate.getForEntity(baseUrl() + "/oauth2/authorization/google", String.class);
 
@@ -268,18 +317,55 @@ class OAuth2LoginIntegrationTest {
         String scope = queryParams.getFirst("scope");
         assertThat(rawState).isNotBlank();
         assertThat(scope).contains("profile").contains("email").doesNotContain("openid");
-        return URLDecoder.decode(rawState, StandardCharsets.UTF_8);
+
+        List<String> setCookies = response.getHeaders().get(HttpHeaders.SET_COOKIE);
+        assertThat(setCookies).isNotNull();
+        String bindingCookieHeader =
+                findSetCookie(setCookies, RedisOAuth2AuthorizationRequestRepository.BINDING_COOKIE_NAME);
+        assertThat(bindingCookieHeader)
+                .contains("HttpOnly")
+                .contains("Path=/login/oauth2/code")
+                .contains("SameSite=Lax");
+        String bindingToken =
+                extractCookieValue(bindingCookieHeader, RedisOAuth2AuthorizationRequestRepository.BINDING_COOKIE_NAME);
+        assertThat(bindingToken).isNotBlank();
+
+        return new AuthorizationStart(URLDecoder.decode(rawState, StandardCharsets.UTF_8), bindingToken);
     }
 
-    private ResponseEntity<String> completeOAuth2Callback(String code, String state) {
+    private ResponseEntity<String> completeOAuth2Callback(String code, String state, String bindingToken) {
         URI callbackUri = UriComponentsBuilder.fromUriString(baseUrl() + "/login/oauth2/code/google")
                 .queryParam("code", code)
                 .queryParam("state", state)
                 .build()
                 .encode()
                 .toUri();
-        return noRedirectRestTemplate.getForEntity(callbackUri, String.class);
+        HttpHeaders headers = new HttpHeaders();
+        if (bindingToken != null) {
+            headers.add(
+                    HttpHeaders.COOKIE,
+                    RedisOAuth2AuthorizationRequestRepository.BINDING_COOKIE_NAME + "=" + bindingToken);
+        }
+        return noRedirectRestTemplate.exchange(callbackUri, HttpMethod.GET, new HttpEntity<>(headers), String.class);
     }
+
+    private String findSetCookie(List<String> setCookies, String cookieName) {
+        return setCookies.stream()
+                .filter(header -> header.startsWith(cookieName + "="))
+                .findFirst()
+                .orElseThrow(() -> new AssertionError("Set-Cookie header not found: " + cookieName));
+    }
+
+    private String extractCookieValue(String setCookieHeader, String cookieName) {
+        String prefix = cookieName + "=";
+        int endIndex = setCookieHeader.indexOf(';');
+        if (endIndex < 0) {
+            return setCookieHeader.substring(prefix.length());
+        }
+        return setCookieHeader.substring(prefix.length(), endIndex);
+    }
+
+    private record AuthorizationStart(String state, String bindingToken) {}
 
     private ResponseEntity<String> getWithBearerToken(String path, String token) {
         HttpHeaders headers = new HttpHeaders();

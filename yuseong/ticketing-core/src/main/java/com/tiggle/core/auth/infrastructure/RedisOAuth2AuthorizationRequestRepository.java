@@ -2,52 +2,70 @@ package com.tiggle.core.auth.infrastructure;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.security.SecureRandom;
 import java.time.Duration;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 import org.springframework.security.oauth2.client.web.AuthorizationRequestRepository;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AuthorizationRequest;
 import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
 import org.springframework.stereotype.Component;
 
-/** Stateless 환경에서 OAuth2 인가 요청을 Redis에 일시 저장하고 일회성으로 소비하는 저장소입니다. */
+/** Stateless 환경에서 브라우저 바인딩 쿠키와 함께 OAuth2 인가 요청을 Redis에 일시 저장하고 일회성으로 소비하는 저장소입니다. */
 @Slf4j
 @Component
+@EnableConfigurationProperties(AuthCookieProperties.class)
 public class RedisOAuth2AuthorizationRequestRepository
         implements AuthorizationRequestRepository<OAuth2AuthorizationRequest> {
 
     static final String KEY_PREFIX = "auth:oauth2-req:";
+    static final String BINDING_COOKIE_NAME = "oauth2_auth_request_binding";
+    static final String BINDING_COOKIE_PATH = "/login/oauth2/code";
+
+    private static final String SAME_SITE_LAX = "Lax";
+    private static final int BINDING_TOKEN_BYTES = 32;
+    private static final SecureRandom SECURE_RANDOM = new SecureRandom();
 
     private final StringRedisTemplate stringRedisTemplate;
     private final ObjectMapper objectMapper;
+    private final AuthCookieProperties cookieProperties;
     private final Duration requestTtl;
 
     public RedisOAuth2AuthorizationRequestRepository(
             StringRedisTemplate stringRedisTemplate,
             ObjectMapper objectMapper,
+            AuthCookieProperties cookieProperties,
             @Value("${tiggle.auth.oauth2-request-ttl:5m}") Duration requestTtl) {
         if (requestTtl == null || requestTtl.isZero() || requestTtl.isNegative()) {
             throw new IllegalArgumentException("OAuth2 인가 요청 TTL은 0보다 커야 합니다.");
         }
-        this.stringRedisTemplate = stringRedisTemplate;
-        this.objectMapper = objectMapper;
+        this.stringRedisTemplate = Objects.requireNonNull(stringRedisTemplate, "stringRedisTemplate must not be null");
+        this.objectMapper = Objects.requireNonNull(objectMapper, "objectMapper must not be null");
+        this.cookieProperties = Objects.requireNonNull(cookieProperties, "cookieProperties must not be null");
         this.requestTtl = requestTtl;
     }
 
     @Override
     public OAuth2AuthorizationRequest loadAuthorizationRequest(HttpServletRequest request) {
         String state = extractState(request);
-        if (state == null) {
+        String bindingToken = extractBindingToken(request);
+        if (state == null || bindingToken == null) {
             return null;
         }
-        String payload = stringRedisTemplate.opsForValue().get(buildKey(state));
+        String payload = stringRedisTemplate.opsForValue().get(buildKey(bindingToken, state));
         return deserialize(state, payload);
     }
 
@@ -62,18 +80,23 @@ public class RedisOAuth2AuthorizationRequestRepository
         if (state == null || state.isBlank()) {
             throw new IllegalArgumentException("OAuth2 인가 요청 state 값이 비어 있습니다.");
         }
+        String bindingToken = generateBindingToken();
         String payload = serialize(StoredOAuth2AuthorizationRequest.from(authorizationRequest));
-        stringRedisTemplate.opsForValue().set(buildKey(state), payload, requestTtl);
+        stringRedisTemplate.opsForValue().set(buildKey(bindingToken, state), payload, requestTtl);
+        response.addHeader(
+                HttpHeaders.SET_COOKIE, createBindingCookie(bindingToken).toString());
     }
 
     @Override
     public OAuth2AuthorizationRequest removeAuthorizationRequest(
             HttpServletRequest request, HttpServletResponse response) {
+        response.addHeader(HttpHeaders.SET_COOKIE, expireBindingCookie().toString());
         String state = extractState(request);
-        if (state == null) {
+        String bindingToken = extractBindingToken(request);
+        if (state == null || bindingToken == null) {
             return null;
         }
-        String payload = stringRedisTemplate.opsForValue().getAndDelete(buildKey(state));
+        String payload = stringRedisTemplate.opsForValue().getAndDelete(buildKey(bindingToken, state));
         return deserialize(state, payload);
     }
 
@@ -85,8 +108,48 @@ public class RedisOAuth2AuthorizationRequestRepository
         return state;
     }
 
-    private String buildKey(String state) {
-        return KEY_PREFIX + state;
+    private String extractBindingToken(HttpServletRequest request) {
+        Cookie[] cookies = request.getCookies();
+        if (cookies == null) {
+            return null;
+        }
+        for (Cookie cookie : cookies) {
+            if (BINDING_COOKIE_NAME.equals(cookie.getName())) {
+                String value = cookie.getValue();
+                return (value == null || value.isBlank()) ? null : value;
+            }
+        }
+        return null;
+    }
+
+    private String generateBindingToken() {
+        byte[] randomBytes = new byte[BINDING_TOKEN_BYTES];
+        SECURE_RANDOM.nextBytes(randomBytes);
+        return Base64.getUrlEncoder().withoutPadding().encodeToString(randomBytes);
+    }
+
+    private ResponseCookie createBindingCookie(String bindingToken) {
+        return ResponseCookie.from(BINDING_COOKIE_NAME, bindingToken)
+                .httpOnly(true)
+                .secure(cookieProperties.secure())
+                .sameSite(SAME_SITE_LAX)
+                .path(BINDING_COOKIE_PATH)
+                .maxAge(requestTtl)
+                .build();
+    }
+
+    private ResponseCookie expireBindingCookie() {
+        return ResponseCookie.from(BINDING_COOKIE_NAME, "")
+                .httpOnly(true)
+                .secure(cookieProperties.secure())
+                .sameSite(SAME_SITE_LAX)
+                .path(BINDING_COOKIE_PATH)
+                .maxAge(Duration.ZERO)
+                .build();
+    }
+
+    private String buildKey(String bindingToken, String state) {
+        return KEY_PREFIX + bindingToken + ":" + state;
     }
 
     private String serialize(StoredOAuth2AuthorizationRequest dto) {
