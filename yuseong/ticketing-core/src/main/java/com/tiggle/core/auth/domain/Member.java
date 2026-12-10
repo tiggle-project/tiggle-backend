@@ -10,6 +10,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.time.Instant;
 import java.util.Objects;
 import lombok.AccessLevel;
@@ -50,6 +51,10 @@ public class Member extends BaseTimeEntity {
 
     @Column(name = "withdrawn_at")
     private Instant withdrawnAt;
+
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
 
     @Builder
     private Member(SocialProvider provider, String providerId, String email, String name) {

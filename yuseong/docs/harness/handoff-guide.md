@@ -4,9 +4,9 @@
 
 ## 위치와 파일 네이밍
 
-- 모든 핸드오프 문서는 `docs/harness/handoff/` 아래에 저장합니다.
-- **스파이크 단계**: `handoff-{마일스톤}-{순번}.md` 형식을 사용합니다. 예: `docs/harness/handoff/handoff-m0-1.md`
-- **메인 개발(이슈 기반)**: `handoff-{이슈번호}.md` 형식을 사용합니다. 예: `docs/harness/handoff/handoff-12.md`
+- 모든 핸드오프 문서는 `docs/handoff/` 아래에 저장합니다.
+- **스파이크 단계**: `handoff-{마일스톤}-{순번}.md` 형식을 사용합니다. 예: `docs/handoff/handoff-m0-1.md`
+- **메인 개발(이슈 기반)**: `handoff-{이슈번호}.md` 형식을 사용합니다. 예: `docs/handoff/handoff-12.md`
 - 같은 단계나 같은 이슈의 후속 세션은 `-2` 같은 새 파일을 만들지 않고 기존 파일을 갱신합니다.
 
 ## 핸드오프 기본 구조

@@ -1,11 +1,14 @@
 package com.tiggle.core.auth.presentation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tiggle.core.TestcontainersConfiguration;
 import com.tiggle.core.auth.application.AuthTokenService;
+import com.tiggle.core.auth.application.MemberService;
+import com.tiggle.core.auth.domain.AuthenticatedMember;
 import com.tiggle.core.auth.domain.IssuedTokenPair;
 import com.tiggle.core.auth.domain.Member;
 import com.tiggle.core.auth.domain.MemberRepository;
@@ -32,6 +35,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -54,6 +61,12 @@ class MemberAdminAndWithdrawalIntegrationTest {
 
     @Autowired
     private AuthTokenService authTokenService;
+
+    @Autowired
+    private MemberService memberService;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @Autowired
     private StringRedisTemplate stringRedisTemplate;
@@ -225,6 +238,36 @@ class MemberAdminAndWithdrawalIntegrationTest {
         assertThat(refreshDeviceB.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
         assertThat(objectMapper.readTree(refreshDeviceB.getBody()).path("code").asText())
                 .isEqualTo("AUTH_INVALID_TOKEN");
+    }
+
+    @Test
+    @DisplayName("동일 ACTIVE 회원을 동시에 읽은 상태에서 탈퇴가 먼저 커밋되면 뒤따른 권한 변경이 낙관적 락 충돌로 롤백되고 WITHDRAWN 상태가 보존된다")
+    void concurrentWithdrawalBlocksStaleRoleUpdateWithOptimisticLock() {
+        Member target = saveBuyer("concurrent-1", "concurrent1@tiggle.dev", "동시성회원");
+        IssuedTokenPair tokens = authTokenService.issueTokens(target.getId());
+        AuthenticatedMember authenticatedMember = new AuthenticatedMember(
+                target.getId(),
+                Role.BUYER,
+                tokens.accessToken().jti(),
+                tokens.accessToken().expiresAt());
+
+        TransactionTemplate outerTx = new TransactionTemplate(transactionManager);
+        TransactionTemplate requiresNewTx = new TransactionTemplate(transactionManager);
+        requiresNewTx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        assertThatThrownBy(() -> outerTx.executeWithoutResult(status -> {
+                    Member staleMember =
+                            memberRepository.findById(target.getId()).orElseThrow();
+                    requiresNewTx.executeWithoutResult(innerStatus -> memberService.withdrawMe(authenticatedMember));
+                    staleMember.grantOrganizer();
+                }))
+                .isInstanceOf(ObjectOptimisticLockingFailureException.class);
+
+        Member persisted = memberRepository.findById(target.getId()).orElseThrow();
+        assertThat(persisted.getStatus()).isEqualTo(MemberStatus.WITHDRAWN);
+        assertThat(persisted.getWithdrawnAt()).isNotNull();
+        assertThat(persisted.getRole()).isEqualTo(Role.BUYER);
+        assertThat(persisted.getVersion()).isEqualTo(1L);
     }
 
     @Test

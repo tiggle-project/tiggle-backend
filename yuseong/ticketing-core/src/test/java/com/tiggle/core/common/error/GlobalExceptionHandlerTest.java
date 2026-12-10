@@ -5,9 +5,11 @@ import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -33,11 +35,14 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.FilterType;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.validation.annotation.Validated;
+import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -159,6 +164,66 @@ class GlobalExceptionHandlerTest {
     }
 
     @Test
+    @DisplayName("ObjectOptimisticLockingFailureException 발생 시 409 Conflict와 COMMON_CONFLICT를 반환한다")
+    void optimisticLockingFailureReturnsConflict() throws Exception {
+        mockMvc.perform(get("/test/optimistic-lock"))
+                .andExpect(status().isConflict())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(409))
+                .andExpect(jsonPath("$.title").value("Conflict"))
+                .andExpect(jsonPath("$.instance").value("/test/optimistic-lock"))
+                .andExpect(jsonPath("$.code").value("COMMON_CONFLICT"))
+                .andExpect(jsonPath("$.detail").value(CommonErrorCode.CONFLICT.getDefaultMessage()))
+                .andExpect(jsonPath("$.timestamp").value(matchesPattern(UTC_ISO_8601_PATTERN)));
+    }
+
+    @Test
+    @DisplayName("JSON 본문이 필요한 엔드포인트에 text/plain으로 요청하면 415 Unsupported Media Type ProblemDetail을 반환한다")
+    void unsupportedMediaTypeReturns415ProblemDetail() throws Exception {
+        mockMvc.perform(post("/test/valid").contentType(MediaType.TEXT_PLAIN).content("plain text"))
+                .andExpect(status().isUnsupportedMediaType())
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(415))
+                .andExpect(jsonPath("$.title").value("Unsupported Media Type"))
+                .andExpect(jsonPath("$.instance").value("/test/valid"))
+                .andExpect(jsonPath("$.code").value("COMMON_UNSUPPORTED_MEDIA_TYPE"))
+                .andExpect(jsonPath("$.timestamp").value(matchesPattern(UTC_ISO_8601_PATTERN)));
+    }
+
+    @Test
+    @DisplayName("지원하지 않는 Accept 헤더 요청 시 500 대신 406 Not Acceptable을 보존해 응답한다")
+    void notAcceptableReturns406WithoutFallingBackTo500() throws Exception {
+        mockMvc.perform(get("/test/json-only").accept(MediaType.APPLICATION_XML))
+                .andExpect(status().isNotAcceptable());
+    }
+
+    @Test
+    @DisplayName("CommonErrorCode에 없는 ErrorResponse 예외도 원래 HTTP 상태 코드와 헤더를 보존하고 COMMON_HTTP_{status}를 반환한다")
+    void customErrorResponsePreservesStatusHeadersAndFallbackCode() throws Exception {
+        mockMvc.perform(get("/test/error-response"))
+                .andExpect(status().isPayloadTooLarge())
+                .andExpect(header().string(HttpHeaders.RETRY_AFTER, "60"))
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(413))
+                .andExpect(jsonPath("$.instance").value("/test/error-response"))
+                .andExpect(jsonPath("$.code").value("COMMON_HTTP_413"))
+                .andExpect(jsonPath("$.timestamp").value(matchesPattern(UTC_ISO_8601_PATTERN)));
+    }
+
+    @Test
+    @DisplayName("지원하지 않는 HTTP 메서드 요청 시 405 ProblemDetail 응답에 Allow 헤더를 보존한다")
+    void methodNotAllowedPreservesAllowHeader() throws Exception {
+        mockMvc.perform(delete("/test/valid"))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(header().string(HttpHeaders.ALLOW, containsString("POST")))
+                .andExpect(content().contentType(MediaType.APPLICATION_PROBLEM_JSON))
+                .andExpect(jsonPath("$.status").value(405))
+                .andExpect(jsonPath("$.instance").value("/test/valid"))
+                .andExpect(jsonPath("$.code").value("COMMON_METHOD_NOT_ALLOWED"))
+                .andExpect(jsonPath("$.timestamp").value(matchesPattern(UTC_ISO_8601_PATTERN)));
+    }
+
+    @Test
     @DisplayName("처리되지 않은 시스템 예외 발생 시 500과 고정 기본 메시지를 반환하고 내부 예외 메시지는 노출하지 않는다")
     void unhandledExceptionMasksInternalMessage() throws Exception {
         mockMvc.perform(get("/test/error"))
@@ -192,6 +257,23 @@ class GlobalExceptionHandlerTest {
         @GetMapping("/test/validated")
         long validateParam(@RequestParam @Min(value = 1, message = "ID는 1 이상이어야 합니다.") long id) {
             return id;
+        }
+
+        @GetMapping("/test/optimistic-lock")
+        String throwOptimisticLock() {
+            throw new ObjectOptimisticLockingFailureException(TestRequest.class, 1L);
+        }
+
+        @GetMapping(value = "/test/json-only", produces = MediaType.APPLICATION_JSON_VALUE)
+        TestRequest jsonOnly() {
+            return new TestRequest("user@tiggle.dev", 1);
+        }
+
+        @GetMapping("/test/error-response")
+        String throwCustomErrorResponse() {
+            ErrorResponseException exception = new ErrorResponseException(HttpStatus.PAYLOAD_TOO_LARGE);
+            exception.getHeaders().set(HttpHeaders.RETRY_AFTER, "60");
+            throw exception;
         }
 
         @GetMapping("/test/error")

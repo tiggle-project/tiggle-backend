@@ -8,12 +8,18 @@ import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.MessageSourceResolvable;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.method.ParameterValidationResult;
+import org.springframework.web.ErrorResponse;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestCookieException;
@@ -111,6 +117,20 @@ public class GlobalExceptionHandler {
         return toProblemResponse(errorCode, problemDetail);
     }
 
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<ProblemDetail> handleOptimisticLockingFailure(
+            ObjectOptimisticLockingFailureException ex, HttpServletRequest request) {
+        CommonErrorCode errorCode = CommonErrorCode.CONFLICT;
+        log.warn(
+                "낙관적 락 충돌이 발생했습니다: code={}, uri={}, message={}",
+                errorCode.getCode(),
+                request.getRequestURI(),
+                ex.getMessage());
+        ProblemDetail problemDetail =
+                problemDetailFactory.create(errorCode, errorCode.getDefaultMessage(), request.getRequestURI());
+        return toProblemResponse(errorCode, problemDetail);
+    }
+
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
     public ResponseEntity<ProblemDetail> handleMethodNotSupported(
             HttpRequestMethodNotSupportedException ex, HttpServletRequest request) {
@@ -118,17 +138,83 @@ public class GlobalExceptionHandler {
         log.warn("지원하지 않는 HTTP 메서드 요청입니다: uri={}, message={}", request.getRequestURI(), ex.getMessage());
         ProblemDetail problemDetail =
                 problemDetailFactory.create(errorCode, errorCode.getDefaultMessage(), request.getRequestURI());
-        return toProblemResponse(errorCode, problemDetail);
+        return toProblemResponse(errorCode.getStatus(), ex.getHeaders(), problemDetail);
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ProblemDetail> handleUnhandledException(Exception ex, HttpServletRequest request) {
+        if (ex instanceof ErrorResponse errorResponse) {
+            return handleErrorResponse(errorResponse, ex, request);
+        }
         CommonErrorCode errorCode = CommonErrorCode.INTERNAL_ERROR;
         log.error("처리되지 않은 예외가 발생했습니다: uri={}", request.getRequestURI(), ex);
         // 내부 예외 메시지나 스택 트레이스가 클라이언트에 노출되지 않도록 고정 기본 메시지만 사용합니다.
         ProblemDetail problemDetail =
                 problemDetailFactory.create(errorCode, errorCode.getDefaultMessage(), request.getRequestURI());
         return toProblemResponse(errorCode, problemDetail);
+    }
+
+    private ResponseEntity<ProblemDetail> handleErrorResponse(
+            ErrorResponse errorResponse, Exception ex, HttpServletRequest request) {
+        HttpStatusCode status = errorResponse.getStatusCode();
+        HttpHeaders headers = errorResponse.getHeaders();
+        CommonErrorCode mappedCode = resolveCommonErrorCode(status);
+        String code = mappedCode != null ? mappedCode.getCode() : "COMMON_HTTP_" + status.value();
+
+        if (status.is5xxServerError()) {
+            log.error(
+                    "표준 HTTP 서버 오류가 발생했습니다: status={}, code={}, uri={}",
+                    status.value(),
+                    code,
+                    request.getRequestURI(),
+                    ex);
+        } else {
+            log.warn(
+                    "표준 HTTP 요청 오류가 발생했습니다: status={}, code={}, uri={}, message={}",
+                    status.value(),
+                    code,
+                    request.getRequestURI(),
+                    ex.getMessage());
+        }
+
+        // 클라이언트가 수용할 수 없는 응답 미디어 타입(406)에서는 ProblemDetail 직렬화 재실패를 막기 위해 헤더와 상태만 반환합니다.
+        if (ex instanceof HttpMediaTypeNotAcceptableException) {
+            return ResponseEntity.status(status).headers(headers).build();
+        }
+
+        String detail = resolveErrorResponseDetail(status, mappedCode, errorResponse);
+        ProblemDetail problemDetail = problemDetailFactory.create(status, code, detail, request.getRequestURI());
+        return toProblemResponse(status, headers, problemDetail);
+    }
+
+    private CommonErrorCode resolveCommonErrorCode(HttpStatusCode status) {
+        HttpStatus resolved = HttpStatus.resolve(status.value());
+        if (resolved == null) {
+            return null;
+        }
+        return switch (resolved) {
+            case BAD_REQUEST -> CommonErrorCode.INVALID_INPUT;
+            case NOT_FOUND -> CommonErrorCode.RESOURCE_NOT_FOUND;
+            case METHOD_NOT_ALLOWED -> CommonErrorCode.METHOD_NOT_ALLOWED;
+            case NOT_ACCEPTABLE -> CommonErrorCode.NOT_ACCEPTABLE;
+            case CONFLICT -> CommonErrorCode.CONFLICT;
+            case UNSUPPORTED_MEDIA_TYPE -> CommonErrorCode.UNSUPPORTED_MEDIA_TYPE;
+            case INTERNAL_SERVER_ERROR -> CommonErrorCode.INTERNAL_ERROR;
+            default -> null;
+        };
+    }
+
+    private String resolveErrorResponseDetail(
+            HttpStatusCode status, CommonErrorCode mappedCode, ErrorResponse errorResponse) {
+        if (status.is5xxServerError()) {
+            return mappedCode != null
+                    ? mappedCode.getDefaultMessage()
+                    : CommonErrorCode.INTERNAL_ERROR.getDefaultMessage();
+        }
+        if (mappedCode != null) {
+            return mappedCode.getDefaultMessage();
+        }
+        return errorResponse.getBody().getDetail();
     }
 
     private FieldErrorDetail toFieldErrorDetail(FieldError fieldError) {
@@ -165,7 +251,13 @@ public class GlobalExceptionHandler {
     }
 
     private ResponseEntity<ProblemDetail> toProblemResponse(ErrorCode errorCode, ProblemDetail problemDetail) {
-        return ResponseEntity.status(errorCode.getStatus())
+        return toProblemResponse(errorCode.getStatus(), HttpHeaders.EMPTY, problemDetail);
+    }
+
+    private ResponseEntity<ProblemDetail> toProblemResponse(
+            HttpStatusCode status, HttpHeaders headers, ProblemDetail problemDetail) {
+        return ResponseEntity.status(status)
+                .headers(headers)
                 .contentType(MediaType.APPLICATION_PROBLEM_JSON)
                 .body(problemDetail);
     }

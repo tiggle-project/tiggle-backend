@@ -48,6 +48,7 @@ class MemberRepositoryIntegrationTest {
         assertThat(found.getCreatedAt()).isNotNull();
         assertThat(found.getUpdatedAt()).isNotNull();
         assertThat(found.getWithdrawnAt()).isNull();
+        assertThat(found.getVersion()).isEqualTo(0L);
     }
 
     @Test
