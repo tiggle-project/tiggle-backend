@@ -3,6 +3,7 @@ package com.tiggle.core.auth.infrastructure;
 import com.tiggle.core.auth.domain.AuthErrorCode;
 import com.tiggle.core.auth.domain.IssuedToken;
 import com.tiggle.core.auth.domain.TokenClaims;
+import com.tiggle.core.auth.domain.TokenProvider;
 import com.tiggle.core.auth.domain.TokenType;
 import com.tiggle.core.common.error.BusinessException;
 import io.jsonwebtoken.Claims;
@@ -25,7 +26,7 @@ import org.springframework.stereotype.Component;
 
 @Component
 @EnableConfigurationProperties(JwtProperties.class)
-public class JwtTokenProvider {
+public class JwtTokenProvider implements TokenProvider {
 
     private static final int MIN_SECRET_BYTES = 32;
     private static final String CLAIM_TOKEN_TYPE = "typ";
@@ -50,14 +51,17 @@ public class JwtTokenProvider {
                 .build();
     }
 
+    @Override
     public IssuedToken issueAccessToken(Long memberId) {
         return issueToken(memberId, TokenType.ACCESS, properties.accessTokenTtl());
     }
 
+    @Override
     public IssuedToken issueRefreshToken(Long memberId) {
         return issueToken(memberId, TokenType.REFRESH, properties.refreshTokenTtl());
     }
 
+    @Override
     public TokenClaims parse(String token, TokenType expectedType) {
         if (token == null || token.isBlank() || expectedType == null) {
             throw new BusinessException(AuthErrorCode.INVALID_TOKEN);

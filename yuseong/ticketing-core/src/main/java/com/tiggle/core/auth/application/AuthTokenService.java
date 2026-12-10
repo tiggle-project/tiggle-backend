@@ -10,8 +10,8 @@ import com.tiggle.core.auth.domain.MemberRepository;
 import com.tiggle.core.auth.domain.MemberStatus;
 import com.tiggle.core.auth.domain.RefreshTokenStore;
 import com.tiggle.core.auth.domain.TokenClaims;
+import com.tiggle.core.auth.domain.TokenProvider;
 import com.tiggle.core.auth.domain.TokenType;
-import com.tiggle.core.auth.infrastructure.JwtTokenProvider;
 import com.tiggle.core.common.error.BusinessException;
 import java.time.Clock;
 import java.time.Duration;
@@ -26,16 +26,21 @@ import org.springframework.stereotype.Service;
 @RequiredArgsConstructor
 public class AuthTokenService {
 
-    private final JwtTokenProvider jwtTokenProvider;
+    private final TokenProvider tokenProvider;
     private final RefreshTokenStore refreshTokenStore;
     private final AccessTokenBlacklistStore accessTokenBlacklistStore;
     private final MemberRepository memberRepository;
     private final Clock clock;
 
-    public IssuedTokenPair issueTokens(Long memberId) {
-        IssuedToken accessToken = jwtTokenProvider.issueAccessToken(memberId);
-        IssuedToken refreshToken = jwtTokenProvider.issueRefreshToken(memberId);
+    public IssuedToken issueRefreshToken(Long memberId) {
+        IssuedToken refreshToken = tokenProvider.issueRefreshToken(memberId);
         refreshTokenStore.save(memberId, refreshToken.jti(), refreshToken.ttl());
+        return refreshToken;
+    }
+
+    public IssuedTokenPair issueTokens(Long memberId) {
+        IssuedToken accessToken = tokenProvider.issueAccessToken(memberId);
+        IssuedToken refreshToken = issueRefreshToken(memberId);
         return new IssuedTokenPair(accessToken, refreshToken);
     }
 
@@ -44,7 +49,7 @@ public class AuthTokenService {
             throw new BusinessException(AuthErrorCode.AUTHENTICATION_REQUIRED);
         }
 
-        TokenClaims claims = jwtTokenProvider.parse(refreshToken, TokenType.REFRESH);
+        TokenClaims claims = tokenProvider.parse(refreshToken, TokenType.REFRESH);
         Long memberId = claims.memberId();
 
         Member member = memberRepository.findById(memberId).orElse(null);
@@ -57,10 +62,10 @@ public class AuthTokenService {
             throw new BusinessException(AuthErrorCode.INVALID_TOKEN);
         }
 
-        IssuedToken newRefreshToken = jwtTokenProvider.issueRefreshToken(memberId);
+        IssuedToken newRefreshToken = tokenProvider.issueRefreshToken(memberId);
         refreshTokenStore.rotate(memberId, claims.jti(), newRefreshToken.jti(), newRefreshToken.ttl());
 
-        IssuedToken newAccessToken = jwtTokenProvider.issueAccessToken(memberId);
+        IssuedToken newAccessToken = tokenProvider.issueAccessToken(memberId);
         return new IssuedTokenPair(newAccessToken, newRefreshToken);
     }
 
@@ -93,7 +98,7 @@ public class AuthTokenService {
 
         TokenClaims claims;
         try {
-            claims = jwtTokenProvider.parse(refreshToken, TokenType.REFRESH);
+            claims = tokenProvider.parse(refreshToken, TokenType.REFRESH);
         } catch (BusinessException ex) {
             log.warn(
                     "로그아웃 요청의 리프레시 토큰이 유효하지 않아 세션 삭제를 생략합니다. memberId={}, code={}",

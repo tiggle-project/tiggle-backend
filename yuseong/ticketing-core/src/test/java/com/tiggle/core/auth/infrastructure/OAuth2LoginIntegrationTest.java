@@ -99,8 +99,8 @@ class OAuth2LoginIntegrationTest {
     }
 
     @Test
-    @DisplayName("신규 사용자가 Google OAuth2 로그인에 성공하면 BUYER로 가입되고 Access Token JSON과 Refresh 쿠키가 발급된다")
-    void newUserRegistersAsBuyerAndReceivesTokensAndCanAccessMe() throws Exception {
+    @DisplayName("신규 사용자가 Google OAuth2 로그인에 성공하면 BUYER로 가입되고 Refresh 쿠키와 함께 302 리다이렉트되며 재발급 후 내 정보를 조회할 수 있다")
+    void newUserRegistersAsBuyerAndRedirectsWithRefreshCookieAndCanRefreshAndAccessMe() throws Exception {
         AuthorizationStart start = startOAuth2Authorization();
         String redisKey =
                 RedisOAuth2AuthorizationRequestRepository.KEY_PREFIX + start.bindingToken() + ":" + start.state();
@@ -109,17 +109,10 @@ class OAuth2LoginIntegrationTest {
         ResponseEntity<String> callbackResponse =
                 completeOAuth2Callback("valid-auth-code", start.state(), start.bindingToken());
 
-        assertThat(callbackResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
-        assertThat(callbackResponse.getHeaders().getContentType()).isNotNull();
-        assertThat(callbackResponse.getHeaders().getContentType().isCompatibleWith(MediaType.APPLICATION_JSON))
-                .isTrue();
+        assertThat(callbackResponse.getStatusCode()).isEqualTo(HttpStatus.FOUND);
+        assertThat(callbackResponse.getHeaders().getLocation())
+                .isEqualTo(URI.create("http://localhost:3000/oauth2/callback"));
         assertThat(stringRedisTemplate.hasKey(redisKey)).isFalse();
-
-        JsonNode tokenBody = objectMapper.readTree(callbackResponse.getBody());
-        String accessToken = tokenBody.path("accessToken").asText();
-        assertThat(accessToken).isNotBlank();
-        assertThat(tokenBody.path("tokenType").asText()).isEqualTo("Bearer");
-        assertThat(tokenBody.path("expiresIn").asLong()).isEqualTo(600L);
 
         List<String> setCookies = callbackResponse.getHeaders().get(HttpHeaders.SET_COOKIE);
         assertThat(setCookies).isNotNull();
@@ -147,6 +140,10 @@ class OAuth2LoginIntegrationTest {
         assertThat(saved.getRole()).isEqualTo(Role.BUYER);
         assertThat(saved.getStatus()).isEqualTo(MemberStatus.ACTIVE);
 
+        String refreshTokenValue =
+                extractCookieValue(refreshCookie, RefreshTokenCookieManager.REFRESH_TOKEN_COOKIE_NAME);
+        String accessToken = refreshAndExtractAccessToken(refreshTokenValue);
+
         ResponseEntity<String> meResponse = getWithBearerToken("/api/v1/members/me", accessToken);
         assertThat(meResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode meBody = objectMapper.readTree(meResponse.getBody());
@@ -157,7 +154,7 @@ class OAuth2LoginIntegrationTest {
     }
 
     @Test
-    @DisplayName("기존 활성 회원이 다시 로그인하면 회원을 중복 생성하지 않고 기존 프로필을 유지한 채 토큰을 발급한다")
+    @DisplayName("기존 활성 회원이 다시 로그인하면 회원을 중복 생성하지 않고 기존 프로필을 유지한 채 리다이렉트된다")
     void existingActiveMemberReLoginPreservesProfileWithoutDuplication() throws Exception {
         Member existing = memberRepository.save(Member.builder()
                 .provider(SocialProvider.GOOGLE)
@@ -173,13 +170,18 @@ class OAuth2LoginIntegrationTest {
         ResponseEntity<String> callbackResponse =
                 completeOAuth2Callback("existing-code", start.state(), start.bindingToken());
 
-        assertThat(callbackResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(callbackResponse.getStatusCode()).isEqualTo(HttpStatus.FOUND);
+        assertThat(callbackResponse.getHeaders().getLocation())
+                .isEqualTo(URI.create("http://localhost:3000/oauth2/callback"));
         assertThat(memberRepository.count()).isEqualTo(1L);
 
-        String accessToken = objectMapper
-                .readTree(callbackResponse.getBody())
-                .path("accessToken")
-                .asText();
+        List<String> setCookies = callbackResponse.getHeaders().get(HttpHeaders.SET_COOKIE);
+        assertThat(setCookies).isNotNull();
+        String refreshCookie = findSetCookie(setCookies, RefreshTokenCookieManager.REFRESH_TOKEN_COOKIE_NAME);
+        String refreshTokenValue =
+                extractCookieValue(refreshCookie, RefreshTokenCookieManager.REFRESH_TOKEN_COOKIE_NAME);
+        String accessToken = refreshAndExtractAccessToken(refreshTokenValue);
+
         ResponseEntity<String> meResponse = getWithBearerToken("/api/v1/members/me", accessToken);
         assertThat(meResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
         JsonNode meBody = objectMapper.readTree(meResponse.getBody());
@@ -208,7 +210,9 @@ class OAuth2LoginIntegrationTest {
         ResponseEntity<String> callbackResponse =
                 completeOAuth2Callback("rejoin-code", start.state(), start.bindingToken());
 
-        assertThat(callbackResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(callbackResponse.getStatusCode()).isEqualTo(HttpStatus.FOUND);
+        assertThat(callbackResponse.getHeaders().getLocation())
+                .isEqualTo(URI.create("http://localhost:3000/oauth2/callback"));
         assertThat(memberRepository.count()).isEqualTo(2L);
 
         Member activeMember = memberRepository
@@ -296,7 +300,7 @@ class OAuth2LoginIntegrationTest {
         AuthorizationStart start = startOAuth2Authorization();
         ResponseEntity<String> firstResponse =
                 completeOAuth2Callback("valid-code", start.state(), start.bindingToken());
-        assertThat(firstResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(firstResponse.getStatusCode()).isEqualTo(HttpStatus.FOUND);
 
         ResponseEntity<String> replayedResponse =
                 completeOAuth2Callback("valid-code", start.state(), start.bindingToken());
@@ -366,6 +370,21 @@ class OAuth2LoginIntegrationTest {
     }
 
     private record AuthorizationStart(String state, String bindingToken) {}
+
+    private String refreshAndExtractAccessToken(String refreshTokenValue) throws Exception {
+        HttpHeaders headers = new HttpHeaders();
+        headers.add(HttpHeaders.COOKIE, RefreshTokenCookieManager.REFRESH_TOKEN_COOKIE_NAME + "=" + refreshTokenValue);
+        ResponseEntity<String> refreshResponse = noRedirectRestTemplate.exchange(
+                baseUrl() + "/api/v1/auth/token/refresh", HttpMethod.POST, new HttpEntity<>(headers), String.class);
+
+        assertThat(refreshResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode tokenBody = objectMapper.readTree(refreshResponse.getBody());
+        String accessToken = tokenBody.path("accessToken").asText();
+        assertThat(accessToken).isNotBlank();
+        assertThat(tokenBody.path("tokenType").asText()).isEqualTo("Bearer");
+        assertThat(tokenBody.path("expiresIn").asLong()).isEqualTo(600L);
+        return accessToken;
+    }
 
     private ResponseEntity<String> getWithBearerToken(String path, String token) {
         HttpHeaders headers = new HttpHeaders();

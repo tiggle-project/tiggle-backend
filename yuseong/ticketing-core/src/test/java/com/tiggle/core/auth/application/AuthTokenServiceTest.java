@@ -19,8 +19,8 @@ import com.tiggle.core.auth.domain.RefreshTokenStore;
 import com.tiggle.core.auth.domain.Role;
 import com.tiggle.core.auth.domain.SocialProvider;
 import com.tiggle.core.auth.domain.TokenClaims;
+import com.tiggle.core.auth.domain.TokenProvider;
 import com.tiggle.core.auth.domain.TokenType;
-import com.tiggle.core.auth.infrastructure.JwtTokenProvider;
 import com.tiggle.core.common.error.BusinessException;
 import java.time.Clock;
 import java.time.Duration;
@@ -46,7 +46,7 @@ class AuthTokenServiceTest {
     private static final Duration REFRESH_TTL = Duration.ofDays(14);
 
     @Mock
-    private JwtTokenProvider jwtTokenProvider;
+    private TokenProvider jwtTokenProvider;
 
     @Mock
     private RefreshTokenStore refreshTokenStore;
@@ -64,6 +64,21 @@ class AuthTokenServiceTest {
         Clock fixedClock = Clock.fixed(NOW, ZoneOffset.UTC);
         authTokenService = new AuthTokenService(
                 jwtTokenProvider, refreshTokenStore, accessTokenBlacklistStore, memberRepository, fixedClock);
+    }
+
+    @Test
+    @DisplayName("Refresh Token 단독 발급 시 Refresh Token만 생성해 Redis 세션을 저장한다")
+    void issuesRefreshTokenOnlyAndSavesRefreshSession() {
+        IssuedToken refreshToken =
+                new IssuedToken("refresh-only", TokenType.REFRESH, "rt-jti-only", NOW, NOW.plus(REFRESH_TTL));
+
+        given(jwtTokenProvider.issueRefreshToken(42L)).willReturn(refreshToken);
+
+        IssuedToken issued = authTokenService.issueRefreshToken(42L);
+
+        assertThat(issued).isEqualTo(refreshToken);
+        verify(refreshTokenStore).save(42L, "rt-jti-only", REFRESH_TTL);
+        verify(jwtTokenProvider, never()).issueAccessToken(any());
     }
 
     @Test

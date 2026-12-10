@@ -81,6 +81,35 @@ class DomainBoundaryArchTest {
     }
 
     @ArchTest
+    @DisplayName("infrastructure 계층은 presentation 계층에 의존하지 않는다")
+    void infrastructureLayerDoesNotDependOnPresentationLayer(JavaClasses classes) {
+        noClasses()
+                .that()
+                .resideInAPackage("com.tiggle.core.*.infrastructure..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage("com.tiggle.core.*.presentation..")
+                .check(classes);
+    }
+
+    @ArchTest
+    @DisplayName("도메인 내부 계층 간 순환 참조를 금지한다")
+    void domainInternalLayersAreFreeOfCycles(JavaClasses classes) {
+        for (String domain : DOMAINS) {
+            String domainPrefix = "com.tiggle.core." + domain + ".";
+            boolean hasClasses = classes.stream()
+                    .anyMatch(javaClass -> javaClass.getPackageName().startsWith(domainPrefix));
+            if (hasClasses) {
+                slices().matching("com.tiggle.core." + domain + ".(*)..")
+                        .namingSlices("$1")
+                        .should()
+                        .beFreeOfCycles()
+                        .check(classes);
+            }
+        }
+    }
+
+    @ArchTest
     @DisplayName("컨트롤러는 Swagger 문서 인터페이스를 구현해야 한다")
     void restControllersImplementDocsInterface(JavaClasses classes) {
         classes()

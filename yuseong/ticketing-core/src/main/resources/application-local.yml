@@ -23,3 +23,5 @@ tiggle:
   auth:
     cookie:
       secure: ${TIGGLE_AUTH_COOKIE_SECURE:false}
+  oauth2:
+    redirect-uri: ${TIGGLE_OAUTH2_REDIRECT_URI:http://localhost:3000/oauth2/callback}

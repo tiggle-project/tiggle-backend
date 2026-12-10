@@ -54,3 +54,5 @@ tiggle:
     cookie:
       secure: ${TIGGLE_AUTH_COOKIE_SECURE:true}
     oauth2-request-ttl: ${TIGGLE_AUTH_OAUTH2_REQUEST_TTL:5m}
+  oauth2:
+    redirect-uri: ${TIGGLE_OAUTH2_REDIRECT_URI}
