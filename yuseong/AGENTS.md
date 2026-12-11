@@ -4,7 +4,7 @@
 
 ## 폴더 성격과 작업 기준
 
-- 이 폴더(`yuseong/`)는 Tiggle 백엔드 개인 구현 공간입니다. 기능 범위와 마일스톤 완료 조건은 상위 [`../docs/milestones/`](../docs/milestones/README.md)와 [`../docs/feature-spec.md`](../docs/feature-spec.md)를 따릅니다.
+- 이 폴더(`yuseong/`)는 Tiggle 백엔드 개인 구현 공간입니다. 기능 범위와 마일스톤 완료 조건은 개인 사본인 [`docs/milestones/`](docs/milestones/README.md)와 상위 [`../docs/feature-spec.md`](../docs/feature-spec.md)를 따릅니다.
 - `docs/harness/` 하위의 규칙 문서를 기준으로 아키텍처 경계, API·에러 규격, 작업 단위 설계, 테스트·TDD 전략, 코드 스타일을 일관되게 유지합니다.
 
 ## 규칙 우선순위
@@ -42,6 +42,8 @@
 
 ## 작업 기록 경로
 
-- `docs/handoff/`: 이슈별 핸드오프 문서 (`issue-{이슈번호}-handoff.md`)
-- `docs/work-units/`: 작업 단위별 구체적인 구현 내용·변경 파일·설계 결정 기록 (마일스톤 단위 `m0.md` 또는 이슈 단위 `issue-{이슈번호}.md` 선택)
-- `docs/test-scenarios/`: 마일스톤 단위로 구현 전에 합의하는 테스트 체크리스트 (예: `m0.md`, `m1.md`)
+- `docs/handoff/`: 마일스톤 또는 이슈별 핸드오프 문서 (`handoff-m1-2.md`, `issue-{이슈번호}-handoff.md`)
+- `docs/work-units/`: 작업 단위별 구체적인 구현 내용, 변경 파일 및 설계 결정 기록 (마일스톤 단위 `m1-2.md` 또는 이슈 단위 `issue-{이슈번호}.md` 선택)
+- `docs/test-scenarios/`: 마일스톤 단위로 구현 전에 합의하는 테스트 체크리스트 (예: `m0.md`, `m1-1.md`, `m1-2.md`)
+- `docs/backlog.md`: 마일스톤 간 이월 과제, 후속 연동 및 성능 측정 항목 관리 백로그
+- `docs/milestones/`: 개인 작업 기준으로 관리하는 마일스톤 명세 사본 문서

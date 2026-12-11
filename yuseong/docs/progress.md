@@ -1,6 +1,6 @@
 # 유성 Tiggle 진행 현황
 
-> 최종 갱신: 2026-12-10. 공용 `docs/progress.md`의 다중 팀원 머지 충돌을 피하기 위해 `yuseong/` 폴더 안에서 개인 마일스톤 진행 상태를 관리하는 현황판입니다. 단계의 범위와 완료 조건은 [milestones/](../../docs/milestones/README.md)를 기준으로 합니다.
+> 최종 갱신: 2026-12-11. 공용 `docs/progress.md`의 다중 팀원 머지 충돌을 피하기 위해 `yuseong/` 폴더 안에서 개인 마일스톤 진행 상태를 관리하는 현황판입니다. 단계의 범위와 완료 조건은 [milestones/](milestones/README.md)를 기준으로 하며, 마일스톤 간 이월 과제는 [backlog.md](backlog.md)에서 별도로 추적합니다.
 
 ## 상태 범례
 
@@ -11,8 +11,8 @@
 ## 단계별 현황
 
 - ✅ **M0 기반 준비**: [m0.md](work-units/m0.md) (PR `#1` 머지 완료)
-- ✅ **M1-1 회원, 인증 및 권한**: [m1-1.md](work-units/m1-1.md) (U1부터 U11까지 구현, PR 전 코드 리뷰 9건 반영 및 전체 빌드 검증 완료, PR 생성 대기)
-- ⬜ **M1-2 주최자 백오피스**
+- ✅ **M1-1 회원, 인증 및 권한**: [m1-1.md](work-units/m1-1.md) (U1부터 U12까지 구현, CodeRabbit 리뷰 반영 및 PR `#3` 머지 완료)
+- 🟦 **M1-2 주최자 백오피스**: [m1-2.md](work-units/m1-2.md) (U1부터 U7까지 작업 단위와 테스트 시나리오 초안 수립 완료, U1 착수 대기)
 - ⬜ **M1-3 좌석 조회와 예약**
 - ⬜ **M2 동시성 1차**
 - ⬜ **M3-1 Redis Lua 선점과 TTL 만료**
@@ -31,6 +31,7 @@
 
 ## 최근 변경
 
+- 2026-12-11: M1-1 PR `#3` 머지를 반영하고, 마일스톤 간 이월 과제 관리 체계([backlog.md](backlog.md))와 개인 마일스톤 사본([milestones/](milestones/README.md))을 정비한 뒤 M1-2 작업 단위([m1-2.md](work-units/m1-2.md))와 테스트 시나리오([m1-2.md](test-scenarios/m1-2.md)) 초안을 수립했습니다.
 - 2026-12-10: M1-1 PR 전 코드 리뷰 반영 단위(U8부터 U11까지) 구현과 마감 전체 빌드 검증(21개 테스트 클래스, 158개 테스트 통과)을 완료했습니다.
 - 2026-12-09: M1-1 PR 생성 전 코드 리뷰 9건(OAuth2 Login CSRF 방어, `JwtAuthenticationFilter.shouldNotFilter`, Redis ZSET 세션 인덱스, OAuth2 302 Redirect 전환 등)을 반영하기 위해 U8부터 U11까지 작업 단위를 추가했습니다.
 - 2026-12-08: M1-1(U1부터 U7까지) 회원, 인증 및 권한 구현과 전체 빌드 검증(20개 테스트 클래스, 134개 테스트 통과)을 완료했습니다.
