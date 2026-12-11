@@ -6,17 +6,23 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tiggle.core.TestcontainersConfiguration;
 import com.tiggle.core.auth.application.AuthTokenService;
+import com.tiggle.core.auth.domain.IssuedToken;
 import com.tiggle.core.auth.domain.IssuedTokenPair;
 import com.tiggle.core.auth.domain.Member;
 import com.tiggle.core.auth.domain.MemberRepository;
 import com.tiggle.core.auth.domain.SocialProvider;
 import com.tiggle.core.auth.domain.TokenType;
 import com.tiggle.core.auth.infrastructure.JwtProperties;
+import com.tiggle.core.auth.infrastructure.JwtTokenProvider;
 import com.tiggle.core.auth.infrastructure.RefreshTokenCookieManager;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.Date;
 import java.util.Set;
 import java.util.UUID;
@@ -140,6 +146,10 @@ class AuthTokenIntegrationTest {
 
         ResponseEntity<String> firstRefresh = postRefresh(deviceA.refreshToken().token());
         assertThat(firstRefresh.getStatusCode()).isEqualTo(HttpStatus.OK);
+        String rotatedAccessToken = objectMapper
+                .readTree(firstRefresh.getBody())
+                .path("accessToken")
+                .asText();
         String rotatedDeviceAToken =
                 extractCookieValue(firstRefresh.getHeaders().getFirst(HttpHeaders.SET_COOKIE));
 
@@ -147,6 +157,10 @@ class AuthTokenIntegrationTest {
                 postRefresh(deviceA.refreshToken().token());
         assertProblemDetail(reuseResponse, HttpStatus.UNAUTHORIZED, "AUTH_REFRESH_TOKEN_REUSED", REFRESH_PATH);
         assertExpiredRefreshCookie(reuseResponse);
+
+        // 재사용 탐지 직전 발급된 Access Token도 auth:revoked-before:{memberId}에 의해 즉시 차단되어야 합니다.
+        ResponseEntity<String> revokedAccessAttempt = getWithBearerToken("/api/v1/members/me", rotatedAccessToken);
+        assertProblemDetail(revokedAccessAttempt, HttpStatus.UNAUTHORIZED, "AUTH_INVALID_TOKEN", "/api/v1/members/me");
 
         ResponseEntity<String> rotatedAttempt = postRefresh(rotatedDeviceAToken);
         assertProblemDetail(rotatedAttempt, HttpStatus.UNAUTHORIZED, "AUTH_REFRESH_TOKEN_NOT_FOUND", REFRESH_PATH);
@@ -156,6 +170,41 @@ class AuthTokenIntegrationTest {
                 postRefresh(deviceB.refreshToken().token());
         assertProblemDetail(deviceBAttempt, HttpStatus.UNAUTHORIZED, "AUTH_REFRESH_TOKEN_NOT_FOUND", REFRESH_PATH);
         assertExpiredRefreshCookie(deviceBAttempt);
+
+        // 재사용 탐지 이후 새 로그인으로 발급된 Access Token은 정상 통과해야 합니다.
+        IssuedTokenPair reLoggedInPair = authTokenService.issueTokens(member.getId());
+        ResponseEntity<String> newLoginMeResponse = getWithBearerToken(
+                "/api/v1/members/me", reLoggedInPair.accessToken().token());
+        assertThat(newLoginMeResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+    }
+
+    @Test
+    @DisplayName("같은 초 안에서 재사용 탐지 이전에 발급된 Access Token은 차단되고 이후 재로그인 Access Token은 통과하며 revoked-before 키는 유지된다")
+    void distinguishesAccessTokensWithinSameSecondUsingMillisecondPrecision() throws Exception {
+        Member member = saveBuyer("reuse-millis", "reuse-millis@tiggle.dev", "밀리초회원");
+        Instant baseSecond = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        Instant stolenIssuedAt = baseSecond.plusMillis(200);
+        Instant revokedBeforeAt = baseSecond.plusMillis(500);
+        Instant reLoginIssuedAt = baseSecond.plusMillis(700);
+
+        IssuedToken stolenAccessToken = new JwtTokenProvider(jwtProperties, Clock.fixed(stolenIssuedAt, ZoneOffset.UTC))
+                .issueAccessToken(member.getId());
+        IssuedToken reLoginAccessToken = new JwtTokenProvider(
+                        jwtProperties, Clock.fixed(reLoginIssuedAt, ZoneOffset.UTC))
+                .issueAccessToken(member.getId());
+
+        String revokedBeforeKey = "auth:revoked-before:" + member.getId();
+        stringRedisTemplate
+                .opsForValue()
+                .set(revokedBeforeKey, String.valueOf(revokedBeforeAt.toEpochMilli()), Duration.ofMinutes(10));
+
+        ResponseEntity<String> stolenAttempt = getWithBearerToken("/api/v1/members/me", stolenAccessToken.token());
+        assertProblemDetail(stolenAttempt, HttpStatus.UNAUTHORIZED, "AUTH_INVALID_TOKEN", "/api/v1/members/me");
+
+        ResponseEntity<String> reLoginAttempt = getWithBearerToken("/api/v1/members/me", reLoginAccessToken.token());
+        assertThat(reLoginAttempt.getStatusCode()).isEqualTo(HttpStatus.OK);
+        assertThat(stringRedisTemplate.opsForValue().get(revokedBeforeKey))
+                .isEqualTo(String.valueOf(revokedBeforeAt.toEpochMilli()));
     }
 
     @Test

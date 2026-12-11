@@ -72,8 +72,8 @@ public class AuthTokenService {
     public void logout(AuthenticatedMember authenticatedMember, String refreshToken) {
         Objects.requireNonNull(authenticatedMember, "authenticatedMember must not be null");
 
-        blacklistAccessToken(authenticatedMember);
         deleteRefreshSessionBestEffort(authenticatedMember.memberId(), refreshToken);
+        blacklistAccessToken(authenticatedMember);
     }
 
     public void revokeAllTokens(AuthenticatedMember authenticatedMember) {

@@ -5,8 +5,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import com.tiggle.core.TestcontainersConfiguration;
 import com.tiggle.core.auth.domain.AccessTokenBlacklistStore;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -46,19 +48,16 @@ class RedisAccessTokenBlacklistStoreIntegrationTest {
     }
 
     @Test
-    @DisplayName("남은 TTL이 지나면 블랙리스트에서 자동으로 만료된다")
-    void expiresAutomaticallyAfterTtl() throws InterruptedException {
+    @DisplayName("블랙리스트 등록 시 지정한 TTL이 Redis 키 만료 시간으로 설정된다")
+    void setsExpectedTtlOnBlacklistKey() {
         String jti = UUID.randomUUID().toString();
-        blacklistStore.blacklist(jti, Duration.ofMillis(500));
+        Duration ttl = Duration.ofMinutes(5);
+
+        blacklistStore.blacklist(jti, ttl);
 
         assertThat(blacklistStore.isBlacklisted(jti)).isTrue();
-
-        long deadline = System.currentTimeMillis() + 2_000L;
-        while (blacklistStore.isBlacklisted(jti) && System.currentTimeMillis() < deadline) {
-            Thread.sleep(50L);
-        }
-
-        assertThat(blacklistStore.isBlacklisted(jti)).isFalse();
+        Long remainingSeconds = stringRedisTemplate.getExpire("auth:bl:" + jti, TimeUnit.SECONDS);
+        assertThat(remainingSeconds).isNotNull().isGreaterThan(0L).isLessThanOrEqualTo(ttl.toSeconds());
     }
 
     @Test
@@ -72,5 +71,48 @@ class RedisAccessTokenBlacklistStoreIntegrationTest {
 
         assertThat(blacklistStore.isBlacklisted(zeroTtlJti)).isFalse();
         assertThat(blacklistStore.isBlacklisted(negativeTtlJti)).isFalse();
+    }
+
+    @Test
+    @DisplayName("revoked-before 기준 시각 이하에 발급된 토큰은 isRevoked가 true를, 이후에 발급된 토큰은 false를 반환한다")
+    void checksRevokedBeforeTimestampWithMillisecondPrecision() {
+        Long memberId = 2001L;
+        Instant revokedBefore = Instant.parse("2026-12-10T10:00:10.500Z");
+        stringRedisTemplate
+                .opsForValue()
+                .set(
+                        RedisAccessTokenBlacklistStore.REVOKED_BEFORE_KEY_PREFIX + memberId,
+                        String.valueOf(revokedBefore.toEpochMilli()),
+                        Duration.ofMinutes(10));
+
+        assertThat(blacklistStore.isRevoked("jti-before", memberId, revokedBefore.minusMillis(1)))
+                .isTrue();
+        assertThat(blacklistStore.isRevoked("jti-exact", memberId, revokedBefore))
+                .isTrue();
+        assertThat(blacklistStore.isRevoked("jti-after", memberId, revokedBefore.plusMillis(1)))
+                .isFalse();
+    }
+
+    @Test
+    @DisplayName("단건 블랙리스트에 등록된 jti는 revoked-before가 없어도 isRevoked가 true를 반환한다")
+    void isRevokedReturnsTrueWhenSingleJtiIsBlacklisted() {
+        String jti = UUID.randomUUID().toString();
+        blacklistStore.blacklist(jti, Duration.ofMinutes(5));
+
+        assertThat(blacklistStore.isRevoked(jti, 2002L, Instant.now())).isTrue();
+    }
+
+    @Test
+    @DisplayName("revoked-before 값이 숫자로 파싱되지 않으면 보안을 위해 Fail-Closed로 true를 반환한다")
+    void isRevokedFailsClosedWhenRevokedBeforeValueIsCorrupted() {
+        Long memberId = 2003L;
+        stringRedisTemplate
+                .opsForValue()
+                .set(
+                        RedisAccessTokenBlacklistStore.REVOKED_BEFORE_KEY_PREFIX + memberId,
+                        "corrupted-timestamp",
+                        Duration.ofMinutes(10));
+
+        assertThat(blacklistStore.isRevoked("jti-any", memberId, Instant.now())).isTrue();
     }
 }

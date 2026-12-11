@@ -90,13 +90,16 @@ public class RedisOAuth2AuthorizationRequestRepository
     @Override
     public OAuth2AuthorizationRequest removeAuthorizationRequest(
             HttpServletRequest request, HttpServletResponse response) {
-        response.addHeader(HttpHeaders.SET_COOKIE, expireBindingCookie().toString());
         String state = extractState(request);
         String bindingToken = extractBindingToken(request);
         if (state == null || bindingToken == null) {
             return null;
         }
         String payload = stringRedisTemplate.opsForValue().getAndDelete(buildKey(bindingToken, state));
+        if (payload == null) {
+            return null;
+        }
+        response.addHeader(HttpHeaders.SET_COOKIE, expireBindingCookie().toString());
         return deserialize(state, payload);
     }
 

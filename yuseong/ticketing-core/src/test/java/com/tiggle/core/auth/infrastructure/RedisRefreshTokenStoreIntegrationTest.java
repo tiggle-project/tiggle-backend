@@ -17,6 +17,7 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -34,6 +35,9 @@ class RedisRefreshTokenStoreIntegrationTest {
 
     @Autowired
     private RefreshTokenStore refreshTokenStore;
+
+    @Autowired
+    private JwtProperties jwtProperties;
 
     @Autowired
     private StringRedisTemplate stringRedisTemplate;
@@ -74,16 +78,30 @@ class RedisRefreshTokenStoreIntegrationTest {
         refreshTokenStore.save(memberId, device2ActiveJti, REFRESH_TTL);
         refreshTokenStore.rotate(memberId, device1OldJti, device1NewJti, REFRESH_TTL);
 
+        long beforeReuseMillis = System.currentTimeMillis();
         assertThatThrownBy(() -> refreshTokenStore.rotate(
                         memberId, device1OldJti, UUID.randomUUID().toString(), REFRESH_TTL))
                 .isInstanceOf(BusinessException.class)
                 .extracting(ex -> ((BusinessException) ex).getErrorCode())
                 .isEqualTo(AuthErrorCode.REFRESH_TOKEN_REUSED);
+        long afterReuseMillis = System.currentTimeMillis();
 
         assertThat(stringRedisTemplate.hasKey("auth:rt:" + device1OldJti)).isFalse();
         assertThat(stringRedisTemplate.hasKey("auth:rt:" + device1NewJti)).isFalse();
         assertThat(stringRedisTemplate.hasKey("auth:rt:" + device2ActiveJti)).isFalse();
         assertThat(stringRedisTemplate.hasKey("auth:user-rt:" + memberId)).isFalse();
+
+        String revokedBeforeKey = RedisAccessTokenBlacklistStore.REVOKED_BEFORE_KEY_PREFIX + memberId;
+        String rawRevokedBefore = stringRedisTemplate.opsForValue().get(revokedBeforeKey);
+        assertThat(rawRevokedBefore).isNotNull();
+        assertThat(Long.parseLong(rawRevokedBefore))
+                .isGreaterThanOrEqualTo(beforeReuseMillis)
+                .isLessThanOrEqualTo(afterReuseMillis);
+        Long revokedBeforeTtl = stringRedisTemplate.getExpire(revokedBeforeKey, TimeUnit.SECONDS);
+        assertThat(revokedBeforeTtl)
+                .isNotNull()
+                .isGreaterThan(0L)
+                .isLessThanOrEqualTo(jwtProperties.accessTokenTtl().toSeconds());
     }
 
     @Test

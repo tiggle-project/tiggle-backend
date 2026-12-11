@@ -37,6 +37,7 @@ public class SecurityConfig {
     private final MemberRepository memberRepository;
     private final RestAuthenticationEntryPoint restAuthenticationEntryPoint;
     private final RestAccessDeniedHandler restAccessDeniedHandler;
+    private final SecurityErrorResponseWriter securityErrorResponseWriter;
     private final RedisOAuth2AuthorizationRequestRepository oAuth2AuthorizationRequestRepository;
     private final CustomOAuth2UserService customOAuth2UserService;
     private final OAuth2AuthenticationSuccessHandler oAuth2AuthenticationSuccessHandler;
@@ -45,7 +46,11 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         JwtAuthenticationFilter jwtAuthenticationFilter = new JwtAuthenticationFilter(
-                jwtTokenProvider, blacklistStore, memberRepository, restAuthenticationEntryPoint);
+                jwtTokenProvider,
+                blacklistStore,
+                memberRepository,
+                restAuthenticationEntryPoint,
+                securityErrorResponseWriter);
 
         return http.csrf(AbstractHttpConfigurer::disable)
                 .formLogin(AbstractHttpConfigurer::disable)

@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.DefaultRedisScript;
@@ -16,6 +17,7 @@ import org.springframework.stereotype.Component;
 
 @Slf4j
 @Component
+@EnableConfigurationProperties(JwtProperties.class)
 public class RedisRefreshTokenStore implements RefreshTokenStore {
 
     private static final String TOKEN_KEY_PREFIX = "auth:rt:";
@@ -28,11 +30,13 @@ public class RedisRefreshTokenStore implements RefreshTokenStore {
 
     private final StringRedisTemplate stringRedisTemplate;
     private final Clock clock;
+    private final JwtProperties jwtProperties;
     private final DefaultRedisScript<String> rotateScript;
 
-    public RedisRefreshTokenStore(StringRedisTemplate stringRedisTemplate, Clock clock) {
+    public RedisRefreshTokenStore(StringRedisTemplate stringRedisTemplate, Clock clock, JwtProperties jwtProperties) {
         this.stringRedisTemplate = Objects.requireNonNull(stringRedisTemplate, "stringRedisTemplate must not be null");
         this.clock = Objects.requireNonNull(clock, "clock must not be null");
+        this.jwtProperties = Objects.requireNonNull(jwtProperties, "jwtProperties must not be null");
         this.rotateScript = loadRotateScript();
     }
 
@@ -61,15 +65,17 @@ public class RedisRefreshTokenStore implements RefreshTokenStore {
 
         long nowEpochMillis = clock.millis();
         long expiresAtEpochMillis = nowEpochMillis + ttl.toMillis();
+        long accessTokenTtlMillis = jwtProperties.accessTokenTtl().toMillis();
         String result = stringRedisTemplate.execute(
                 rotateScript,
-                List.of(tokenKey(oldJti), tokenKey(newJti), userIndexKey(memberId)),
+                List.of(tokenKey(oldJti), tokenKey(newJti), userIndexKey(memberId), revokedBeforeKey(memberId)),
                 String.valueOf(memberId),
                 newJti,
                 String.valueOf(ttl.toMillis()),
                 TOKEN_KEY_PREFIX,
                 String.valueOf(nowEpochMillis),
-                String.valueOf(expiresAtEpochMillis));
+                String.valueOf(expiresAtEpochMillis),
+                String.valueOf(accessTokenTtlMillis));
 
         if (RESULT_ROTATED.equals(result)) {
             return;
@@ -119,6 +125,10 @@ public class RedisRefreshTokenStore implements RefreshTokenStore {
 
     private String userIndexKey(Long memberId) {
         return USER_INDEX_KEY_PREFIX + memberId;
+    }
+
+    private String revokedBeforeKey(Long memberId) {
+        return RedisAccessTokenBlacklistStore.REVOKED_BEFORE_KEY_PREFIX + memberId;
     }
 
     private String activeValue(Long memberId) {

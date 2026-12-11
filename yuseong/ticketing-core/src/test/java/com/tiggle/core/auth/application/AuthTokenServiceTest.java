@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -34,6 +35,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -215,8 +217,8 @@ class AuthTokenServiceTest {
     }
 
     @Test
-    @DisplayName("정상 로그아웃 시 Access Token을 남은 TTL만큼 블랙리스트에 등록하고 본인 Refresh 세션을 삭제한다")
-    void blacklistsAccessTokenAndDeletesOwnedRefreshSessionOnLogout() {
+    @DisplayName("정상 로그아웃 시 본인 Refresh 세션을 먼저 삭제한 뒤 Access Token을 남은 TTL만큼 블랙리스트에 등록한다")
+    void deletesOwnedRefreshSessionBeforeBlacklistingAccessTokenOnLogout() {
         AuthenticatedMember member = new AuthenticatedMember(42L, Role.BUYER, "at-jti-1", NOW.plusSeconds(420));
         TokenClaims refreshClaims =
                 new TokenClaims(42L, TokenType.REFRESH, "rt-jti-1", NOW.minusSeconds(60), NOW.plus(REFRESH_TTL));
@@ -225,8 +227,26 @@ class AuthTokenServiceTest {
 
         authTokenService.logout(member, "valid-refresh");
 
-        verify(accessTokenBlacklistStore).blacklist("at-jti-1", Duration.ofSeconds(420));
-        verify(refreshTokenStore).delete(42L, "rt-jti-1");
+        InOrder inOrder = inOrder(refreshTokenStore, accessTokenBlacklistStore);
+        inOrder.verify(refreshTokenStore).delete(42L, "rt-jti-1");
+        inOrder.verify(accessTokenBlacklistStore).blacklist("at-jti-1", Duration.ofSeconds(420));
+    }
+
+    @Test
+    @DisplayName("로그아웃 중 Refresh 세션 삭제에서 예외가 발생하면 Access Token을 블랙리스트에 등록하지 않는다")
+    void skipsBlacklistWhenRefreshSessionDeletionThrowsOnLogout() {
+        AuthenticatedMember member = new AuthenticatedMember(42L, Role.BUYER, "at-jti-fail", NOW.plusSeconds(420));
+        TokenClaims refreshClaims =
+                new TokenClaims(42L, TokenType.REFRESH, "rt-jti-fail", NOW.minusSeconds(60), NOW.plus(REFRESH_TTL));
+
+        given(jwtTokenProvider.parse("valid-refresh", TokenType.REFRESH)).willReturn(refreshClaims);
+        doThrow(new RuntimeException("redis timeout")).when(refreshTokenStore).delete(42L, "rt-jti-fail");
+
+        assertThatThrownBy(() -> authTokenService.logout(member, "valid-refresh"))
+                .isInstanceOf(RuntimeException.class)
+                .hasMessage("redis timeout");
+
+        verify(accessTokenBlacklistStore, never()).blacklist(any(), any());
     }
 
     @Test

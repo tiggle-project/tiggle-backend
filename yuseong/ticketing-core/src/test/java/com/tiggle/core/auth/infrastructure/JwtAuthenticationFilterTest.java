@@ -7,6 +7,8 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tiggle.core.auth.domain.AccessTokenBlacklistStore;
 import com.tiggle.core.auth.domain.AuthErrorCode;
 import com.tiggle.core.auth.domain.AuthenticatedMember;
@@ -17,8 +19,11 @@ import com.tiggle.core.auth.domain.SocialProvider;
 import com.tiggle.core.auth.domain.TokenClaims;
 import com.tiggle.core.auth.domain.TokenType;
 import com.tiggle.core.common.error.BusinessException;
+import com.tiggle.core.common.error.ProblemDetailFactory;
 import jakarta.servlet.FilterChain;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.AfterEach;
@@ -30,6 +35,10 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.http.ProblemDetail;
+import org.springframework.http.converter.json.ProblemDetailJacksonMixin;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -60,12 +69,21 @@ class JwtAuthenticationFilterTest {
     @Mock
     private FilterChain filterChain;
 
+    private ObjectMapper objectMapper;
     private JwtAuthenticationFilter filter;
 
     @BeforeEach
     void setUp() {
+        objectMapper = new ObjectMapper().findAndRegisterModules();
+        objectMapper.addMixIn(ProblemDetail.class, ProblemDetailJacksonMixin.class);
+        SecurityErrorResponseWriter securityErrorResponseWriter = new SecurityErrorResponseWriter(
+                new ProblemDetailFactory(Clock.fixed(NOW, ZoneOffset.UTC)), objectMapper);
         filter = new JwtAuthenticationFilter(
-                jwtTokenProvider, blacklistStore, memberRepository, authenticationEntryPoint);
+                jwtTokenProvider,
+                blacklistStore,
+                memberRepository,
+                authenticationEntryPoint,
+                securityErrorResponseWriter);
     }
 
     @AfterEach
@@ -161,7 +179,7 @@ class JwtAuthenticationFilterTest {
         member.grantOrganizer();
 
         given(jwtTokenProvider.parse("valid-access-token", TokenType.ACCESS)).willReturn(claims);
-        given(blacklistStore.isBlacklisted("jti-1")).willReturn(false);
+        given(blacklistStore.isRevoked("jti-1", 42L, NOW)).willReturn(false);
         given(memberRepository.findById(42L)).willReturn(Optional.of(member));
 
         filter.doFilter(request, response, filterChain);
@@ -186,7 +204,7 @@ class JwtAuthenticationFilterTest {
         Member member = createActiveMember(42L);
 
         given(jwtTokenProvider.parse("valid-access-token", TokenType.ACCESS)).willReturn(claims);
-        given(blacklistStore.isBlacklisted("jti-lower")).willReturn(false);
+        given(blacklistStore.isRevoked("jti-lower", 42L, NOW)).willReturn(false);
         given(memberRepository.findById(42L)).willReturn(Optional.of(member));
 
         filter.doFilter(request, response, filterChain);
@@ -246,7 +264,7 @@ class JwtAuthenticationFilterTest {
 
         TokenClaims claims = new TokenClaims(42L, TokenType.ACCESS, "jti-blacklisted", NOW, NOW.plusSeconds(600));
         given(jwtTokenProvider.parse("blacklisted-token", TokenType.ACCESS)).willReturn(claims);
-        given(blacklistStore.isBlacklisted("jti-blacklisted")).willReturn(true);
+        given(blacklistStore.isRevoked("jti-blacklisted", 42L, NOW)).willReturn(true);
 
         filter.doFilter(request, response, filterChain);
 
@@ -268,7 +286,7 @@ class JwtAuthenticationFilterTest {
 
         given(jwtTokenProvider.parse("withdrawn-member-token", TokenType.ACCESS))
                 .willReturn(claims);
-        given(blacklistStore.isBlacklisted("jti-2")).willReturn(false);
+        given(blacklistStore.isRevoked("jti-2", 42L, NOW)).willReturn(false);
         given(memberRepository.findById(42L)).willReturn(Optional.of(withdrawnMember));
 
         filter.doFilter(request, response, filterChain);
@@ -286,13 +304,72 @@ class JwtAuthenticationFilterTest {
 
         TokenClaims claims = new TokenClaims(999L, TokenType.ACCESS, "jti-3", NOW, NOW.plusSeconds(600));
         given(jwtTokenProvider.parse("unknown-member-token", TokenType.ACCESS)).willReturn(claims);
-        given(blacklistStore.isBlacklisted("jti-3")).willReturn(false);
+        given(blacklistStore.isRevoked("jti-3", 999L, NOW)).willReturn(false);
         given(memberRepository.findById(999L)).willReturn(Optional.empty());
 
         filter.doFilter(request, response, filterChain);
 
         verifyAuthenticationFailed(request, response, AuthErrorCode.INVALID_TOKEN);
         verify(filterChain, never()).doFilter(any(), any());
+    }
+
+    @Test
+    @DisplayName("Redis 블랙리스트 조회 중 런타임 예외가 발생하면 SecurityContext를 비우고 500 COMMON_INTERNAL_ERROR ProblemDetail을 반환한다")
+    void returns500ProblemDetailWhenBlacklistLookupThrowsRuntimeException() throws Exception {
+        SecurityContextHolder.getContext()
+                .setAuthentication(UsernamePasswordAuthenticationToken.authenticated(
+                        new AuthenticatedMember(1L, Role.BUYER, "jti-existing", NOW.plusSeconds(600)),
+                        null,
+                        List.of(new SimpleGrantedAuthority("ROLE_BUYER"))));
+
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/members/me");
+        request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer valid-access-token");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        TokenClaims claims = new TokenClaims(42L, TokenType.ACCESS, "jti-redis-err", NOW, NOW.plusSeconds(600));
+        given(jwtTokenProvider.parse("valid-access-token", TokenType.ACCESS)).willReturn(claims);
+        given(blacklistStore.isRevoked("jti-redis-err", 42L, NOW))
+                .willThrow(new RuntimeException("redis connection refused"));
+
+        filter.doFilter(request, response, filterChain);
+
+        assertInternalServerErrorResponse(response, "/api/v1/members/me", "redis connection refused");
+        verify(authenticationEntryPoint, never()).commence(any(), any(), any());
+        verify(filterChain, never()).doFilter(any(), any());
+    }
+
+    @Test
+    @DisplayName("DB 회원 조회 중 런타임 예외가 발생하면 SecurityContext를 비우고 500 COMMON_INTERNAL_ERROR ProblemDetail을 반환한다")
+    void returns500ProblemDetailWhenMemberLookupThrowsRuntimeException() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/v1/members/me");
+        request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer valid-access-token");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        TokenClaims claims = new TokenClaims(42L, TokenType.ACCESS, "jti-db-err", NOW, NOW.plusSeconds(600));
+        given(jwtTokenProvider.parse("valid-access-token", TokenType.ACCESS)).willReturn(claims);
+        given(blacklistStore.isRevoked("jti-db-err", 42L, NOW)).willReturn(false);
+        given(memberRepository.findById(42L)).willThrow(new RuntimeException("db connection pool exhausted"));
+
+        filter.doFilter(request, response, filterChain);
+
+        assertInternalServerErrorResponse(response, "/api/v1/members/me", "db connection pool exhausted");
+        verify(authenticationEntryPoint, never()).commence(any(), any(), any());
+        verify(filterChain, never()).doFilter(any(), any());
+    }
+
+    private void assertInternalServerErrorResponse(
+            MockHttpServletResponse response, String expectedInstance, String internalExceptionMessage)
+            throws Exception {
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.value());
+        assertThat(response.getContentType()).startsWith(MediaType.APPLICATION_PROBLEM_JSON_VALUE);
+        assertThat(response.getContentAsString()).doesNotContain(internalExceptionMessage);
+
+        JsonNode body = objectMapper.readTree(response.getContentAsString());
+        assertThat(body.path("status").asInt()).isEqualTo(HttpStatus.INTERNAL_SERVER_ERROR.value());
+        assertThat(body.path("code").asText()).isEqualTo("COMMON_INTERNAL_ERROR");
+        assertThat(body.path("instance").asText()).isEqualTo(expectedInstance);
+        assertThat(body.path("timestamp").asText()).isNotBlank();
     }
 
     private Member createActiveMember(Long id) {

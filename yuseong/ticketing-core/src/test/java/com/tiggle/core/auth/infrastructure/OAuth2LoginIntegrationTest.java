@@ -308,6 +308,27 @@ class OAuth2LoginIntegrationTest {
         assertOAuth2FailureProblemDetail(replayedResponse);
     }
 
+    @Test
+    @DisplayName("로그인 A 시작 후 로그인 B로 바인딩 쿠키가 갱신된 상태에서 지연된 콜백 A가 실패해도 바인딩 쿠키를 만료시키지 않고 콜백 B가 성공한다")
+    void preservesNewerBindingCookieWhenDelayedOlderCallbackFails() throws Exception {
+        AuthorizationStart loginA = startOAuth2Authorization();
+        AuthorizationStart loginB = startOAuth2Authorization();
+
+        ResponseEntity<String> delayedCallbackA =
+                completeOAuth2Callback("delayed-code-a", loginA.state(), loginB.bindingToken());
+
+        assertOAuth2FailureProblemDetail(delayedCallbackA);
+        List<String> failedSetCookies = delayedCallbackA.getHeaders().get(HttpHeaders.SET_COOKIE);
+        assertThat(failedSetCookies == null ? List.<String>of() : failedSetCookies)
+                .noneMatch(header ->
+                        header.startsWith(RedisOAuth2AuthorizationRequestRepository.BINDING_COOKIE_NAME + "="));
+
+        ResponseEntity<String> callbackB =
+                completeOAuth2Callback("valid-code-b", loginB.state(), loginB.bindingToken());
+        assertThat(callbackB.getStatusCode()).isEqualTo(HttpStatus.FOUND);
+        assertThat(callbackB.getHeaders().getLocation()).isEqualTo(URI.create("http://localhost:3000/oauth2/callback"));
+    }
+
     private AuthorizationStart startOAuth2Authorization() {
         ResponseEntity<String> response =
                 noRedirectRestTemplate.getForEntity(baseUrl() + "/oauth2/authorization/google", String.class);

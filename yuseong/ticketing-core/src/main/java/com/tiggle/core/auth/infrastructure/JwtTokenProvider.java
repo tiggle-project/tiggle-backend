@@ -30,6 +30,7 @@ public class JwtTokenProvider implements TokenProvider {
 
     private static final int MIN_SECRET_BYTES = 32;
     private static final String CLAIM_TOKEN_TYPE = "typ";
+    private static final String CLAIM_ISSUED_AT_MILLIS = "iat_ms";
 
     private final SecretKey signingKey;
     private final JwtParser jwtParser;
@@ -78,8 +79,8 @@ public class JwtTokenProvider implements TokenProvider {
 
     private IssuedToken issueToken(Long memberId, TokenType tokenType, Duration ttl) {
         Objects.requireNonNull(memberId, "memberId must not be null");
-        // JWT 표준(RFC 7519)의 NumericDate는 초 단위이므로 발급 시각과 파싱 시각을 일치시키기 위해 초 단위로 절사합니다.
-        Instant issuedAt = clock.instant().truncatedTo(ChronoUnit.SECONDS);
+        // 표준 iat(초 단위) 호환성을 유지하면서 같은 초 내 재발급과 무효화를 구분하기 위해 밀리초 정밀도 iat_ms를 함께 기록합니다.
+        Instant issuedAt = clock.instant().truncatedTo(ChronoUnit.MILLIS);
         Instant expiresAt = issuedAt.plus(ttl);
         String jti = UUID.randomUUID().toString();
 
@@ -87,7 +88,8 @@ public class JwtTokenProvider implements TokenProvider {
                 .subject(String.valueOf(memberId))
                 .id(jti)
                 .claim(CLAIM_TOKEN_TYPE, tokenType.name())
-                .issuedAt(Date.from(issuedAt))
+                .claim(CLAIM_ISSUED_AT_MILLIS, issuedAt.toEpochMilli())
+                .issuedAt(Date.from(issuedAt.truncatedTo(ChronoUnit.SECONDS)))
                 .expiration(Date.from(expiresAt))
                 .signWith(signingKey, Jwts.SIG.HS256)
                 .compact();
@@ -116,6 +118,18 @@ public class JwtTokenProvider implements TokenProvider {
             throw new BusinessException(AuthErrorCode.INVALID_TOKEN);
         }
 
-        return new TokenClaims(Long.valueOf(subject), actualType, jti, issuedAt.toInstant(), expiresAt.toInstant());
+        Instant preciseIssuedAt = resolveIssuedAt(claims, issuedAt);
+        return new TokenClaims(Long.valueOf(subject), actualType, jti, preciseIssuedAt, expiresAt.toInstant());
+    }
+
+    private Instant resolveIssuedAt(Claims claims, Date standardIssuedAt) {
+        Object rawIssuedAtMillis = claims.get(CLAIM_ISSUED_AT_MILLIS);
+        if (rawIssuedAtMillis == null) {
+            return standardIssuedAt.toInstant();
+        }
+        if (rawIssuedAtMillis instanceof Number number) {
+            return Instant.ofEpochMilli(number.longValue());
+        }
+        throw new BusinessException(AuthErrorCode.INVALID_TOKEN);
     }
 }

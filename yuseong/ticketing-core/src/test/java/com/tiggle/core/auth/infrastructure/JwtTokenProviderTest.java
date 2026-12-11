@@ -8,10 +8,17 @@ import com.tiggle.core.auth.domain.IssuedToken;
 import com.tiggle.core.auth.domain.TokenClaims;
 import com.tiggle.core.auth.domain.TokenType;
 import com.tiggle.core.common.error.BusinessException;
+import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.Jwts;
+import io.jsonwebtoken.security.Keys;
+import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
+import java.util.Date;
+import javax.crypto.SecretKey;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -148,6 +155,51 @@ class JwtTokenProviderTest {
                 .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new JwtProperties(TEST_SECRET, ACCESS_TTL, Duration.ofSeconds(-1)))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("고정 Clock의 밀리초 시각으로 Access Token을 발급하면 표준 iat 호환성과 iat_ms 밀리초 정밀도를 모두 보존한다")
+    void preservesMillisecondPrecisionInIatMsWhileKeepingStandardIat() {
+        Instant millisTime = Instant.parse("2026-12-04T09:00:10.700Z");
+        JwtTokenProvider provider = createProvider(TEST_SECRET, millisTime);
+
+        IssuedToken issued = provider.issueAccessToken(42L);
+        TokenClaims claims = provider.parse(issued.token(), TokenType.ACCESS);
+
+        assertThat(issued.issuedAt()).isEqualTo(millisTime);
+        assertThat(issued.ttl()).isEqualTo(ACCESS_TTL);
+        assertThat(claims.issuedAt()).isEqualTo(millisTime);
+
+        SecretKey key = Keys.hmacShaKeyFor(TEST_SECRET.getBytes(StandardCharsets.UTF_8));
+        Claims rawClaims = Jwts.parser()
+                .verifyWith(key)
+                .clock(() -> Date.from(millisTime))
+                .build()
+                .parseSignedClaims(issued.token())
+                .getPayload();
+        assertThat(rawClaims.getIssuedAt().toInstant()).isEqualTo(millisTime.truncatedTo(ChronoUnit.SECONDS));
+        assertThat(rawClaims.get("iat_ms", Long.class)).isEqualTo(millisTime.toEpochMilli());
+    }
+
+    @Test
+    @DisplayName("iat_ms 클레임이 없는 구버전 토큰을 파싱하면 표준 iat 초 단위 시각으로 폴백한다")
+    void fallsBackToStandardIatWhenIatMsClaimIsAbsent() {
+        SecretKey key = Keys.hmacShaKeyFor(TEST_SECRET.getBytes(StandardCharsets.UTF_8));
+        String legacyToken = Jwts.builder()
+                .subject("42")
+                .id("legacy-jti")
+                .claim("typ", TokenType.ACCESS.name())
+                .issuedAt(Date.from(BASE_TIME))
+                .expiration(Date.from(BASE_TIME.plus(ACCESS_TTL)))
+                .signWith(key, Jwts.SIG.HS256)
+                .compact();
+
+        JwtTokenProvider provider = createProvider(TEST_SECRET, BASE_TIME);
+        TokenClaims claims = provider.parse(legacyToken, TokenType.ACCESS);
+
+        assertThat(claims.memberId()).isEqualTo(42L);
+        assertThat(claims.jti()).isEqualTo("legacy-jti");
+        assertThat(claims.issuedAt()).isEqualTo(BASE_TIME);
     }
 
     private JwtTokenProvider createProvider(String secret, Instant now) {

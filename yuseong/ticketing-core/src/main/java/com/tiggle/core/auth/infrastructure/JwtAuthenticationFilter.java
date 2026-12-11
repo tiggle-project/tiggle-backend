@@ -9,6 +9,7 @@ import com.tiggle.core.auth.domain.MemberStatus;
 import com.tiggle.core.auth.domain.TokenClaims;
 import com.tiggle.core.auth.domain.TokenType;
 import com.tiggle.core.common.error.BusinessException;
+import com.tiggle.core.common.error.CommonErrorCode;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -47,6 +48,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final AccessTokenBlacklistStore blacklistStore;
     private final MemberRepository memberRepository;
     private final AuthenticationEntryPoint authenticationEntryPoint;
+    private final SecurityErrorResponseWriter securityErrorResponseWriter;
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -81,8 +83,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         try {
             TokenClaims claims = jwtTokenProvider.parse(token, TokenType.ACCESS);
-            if (blacklistStore.isBlacklisted(claims.jti())) {
-                log.warn("블랙리스트에 등록된 액세스 토큰으로 접근을 시도했습니다. jti={}, uri={}", claims.jti(), request.getRequestURI());
+            if (blacklistStore.isRevoked(claims.jti(), claims.memberId(), claims.issuedAt())) {
+                log.warn(
+                        "무효화된 액세스 토큰으로 접근을 시도했습니다. memberId={}, jti={}, uri={}",
+                        claims.memberId(),
+                        claims.jti(),
+                        request.getRequestURI());
                 failAuthentication(request, response, new JwtAuthenticationException(AuthErrorCode.INVALID_TOKEN));
                 return;
             }
@@ -111,6 +117,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
             SecurityContextHolder.setContext(context);
         } catch (BusinessException ex) {
             failAuthentication(request, response, new JwtAuthenticationException(ex.getErrorCode(), ex));
+            return;
+        } catch (RuntimeException ex) {
+            SecurityContextHolder.clearContext();
+            log.error("JWT 인증 처리 중 예기치 않은 인프라 오류가 발생했습니다. uri={}", request.getRequestURI(), ex);
+            securityErrorResponseWriter.write(response, CommonErrorCode.INTERNAL_ERROR, request.getRequestURI());
             return;
         }
 
