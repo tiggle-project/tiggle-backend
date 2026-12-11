@@ -39,7 +39,15 @@ if current == usedValue then
     end
     redis.call("DEL", oldKey)
     redis.call("DEL", userIndexKey)
-    redis.call("PSETEX", revokedBeforeKey, accessTokenTtlMillis, nowEpochMillis)
+    -- 요청이 Lua 실행 전에 지연되어 과거 nowEpochMillis를 전달하더라도 실행 시점의 Redis 시각과 기존 기준 시각 중 최댓값을 기록합니다.
+    local redisTime = redis.call("TIME")
+    local redisNowMillis = tonumber(redisTime[1]) * 1000 + math.floor(tonumber(redisTime[2]) / 1000)
+    local effectiveRevokedBefore = math.max(tonumber(nowEpochMillis), redisNowMillis)
+    local existingRevokedBefore = tonumber(redis.call("GET", revokedBeforeKey))
+    if existingRevokedBefore and existingRevokedBefore > effectiveRevokedBefore then
+        effectiveRevokedBefore = existingRevokedBefore
+    end
+    redis.call("PSETEX", revokedBeforeKey, accessTokenTtlMillis, string.format("%.0f", effectiveRevokedBefore))
     return "REUSED"
 end
 

@@ -4,11 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tiggle.core.TestcontainersConfiguration;
+import com.tiggle.core.auth.domain.AccessTokenBlacklistStore;
 import com.tiggle.core.auth.domain.AuthErrorCode;
 import com.tiggle.core.auth.domain.RefreshTokenStore;
 import com.tiggle.core.common.error.BusinessException;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -35,6 +38,9 @@ class RedisRefreshTokenStoreIntegrationTest {
 
     @Autowired
     private RefreshTokenStore refreshTokenStore;
+
+    @Autowired
+    private AccessTokenBlacklistStore accessTokenBlacklistStore;
 
     @Autowired
     private JwtProperties jwtProperties;
@@ -254,5 +260,33 @@ class RedisRefreshTokenStoreIntegrationTest {
         assertThat(stringRedisTemplate.opsForZSet().score(userIndexKey, newJti))
                 .isNotNull()
                 .isGreaterThan((double) System.currentTimeMillis());
+    }
+
+    @Test
+    @DisplayName("지연된 재사용 요청이 과거 기준 시각을 전달하더라도 Redis 실행 시점 시각으로 먼저 회전한 Access Token을 차단한다")
+    void delayedReuseRequestWithStaleClockStillRevokesNewerAccessToken() {
+        Long memberId = 1010L;
+        String oldJti = UUID.randomUUID().toString();
+        String newJti = UUID.randomUUID().toString();
+        refreshTokenStore.save(memberId, oldJti, REFRESH_TTL);
+
+        // 요청 B가 5초 전 시각을 샘플링한 뒤 Lua 실행 전에 지연된 상황을 과거 고정 Clock으로 재현합니다.
+        Clock staleClock = Clock.fixed(Instant.now().minusSeconds(5), ZoneOffset.UTC);
+        RedisRefreshTokenStore delayedStore =
+                new RedisRefreshTokenStore(stringRedisTemplate, staleClock, jwtProperties);
+
+        // 요청 A가 더 늦은 시각에 Access Token을 발급하고 먼저 회전에 성공합니다.
+        Instant accessTokenIssuedAt = Instant.now();
+        refreshTokenStore.rotate(memberId, oldJti, newJti, REFRESH_TTL);
+
+        // 뒤늦게 도착한 요청 B가 과거 시각으로 재사용을 탐지해도 Redis 실행 시점 시각이 적용되어야 합니다.
+        assertThatThrownBy(() ->
+                        delayedStore.rotate(memberId, oldJti, UUID.randomUUID().toString(), REFRESH_TTL))
+                .isInstanceOf(BusinessException.class)
+                .extracting(ex -> ((BusinessException) ex).getErrorCode())
+                .isEqualTo(AuthErrorCode.REFRESH_TOKEN_REUSED);
+
+        assertThat(accessTokenBlacklistStore.isRevoked("access-jti-a", memberId, accessTokenIssuedAt))
+                .isTrue();
     }
 }
