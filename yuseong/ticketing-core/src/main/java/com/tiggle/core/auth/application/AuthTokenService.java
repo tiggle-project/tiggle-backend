@@ -63,9 +63,10 @@ public class AuthTokenService {
         }
 
         IssuedToken newRefreshToken = tokenProvider.issueRefreshToken(memberId);
+        // 회전 직후 동시 재사용 탐지가 발생하면 새 Access Token도 revoked-before 이하로 차단되도록 rotate 전에 발급 시각을 고정합니다.
+        IssuedToken newAccessToken = tokenProvider.issueAccessToken(memberId);
         refreshTokenStore.rotate(memberId, claims.jti(), newRefreshToken.jti(), newRefreshToken.ttl());
 
-        IssuedToken newAccessToken = tokenProvider.issueAccessToken(memberId);
         return new IssuedTokenPair(newAccessToken, newRefreshToken);
     }
 

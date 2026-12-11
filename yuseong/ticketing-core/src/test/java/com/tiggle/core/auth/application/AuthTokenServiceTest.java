@@ -101,7 +101,7 @@ class AuthTokenServiceTest {
     }
 
     @Test
-    @DisplayName("유효한 Refresh Token과 활성 회원이면 세션을 회전하고 새 토큰 쌍을 발급한다")
+    @DisplayName("유효한 Refresh Token과 활성 회원이면 Access Token 발급 시각을 회전 전에 고정한 뒤 세션을 회전한다")
     void refreshesTokensAndRotatesSessionForActiveMember() {
         TokenClaims oldClaims =
                 new TokenClaims(42L, TokenType.REFRESH, "old-rt-jti", NOW.minusSeconds(60), NOW.plus(REFRESH_TTL));
@@ -120,7 +120,9 @@ class AuthTokenServiceTest {
 
         assertThat(pair.accessToken()).isEqualTo(newAccessToken);
         assertThat(pair.refreshToken()).isEqualTo(newRefreshToken);
-        verify(refreshTokenStore).rotate(42L, "old-rt-jti", "new-rt-jti", REFRESH_TTL);
+        InOrder inOrder = inOrder(jwtTokenProvider, refreshTokenStore);
+        inOrder.verify(jwtTokenProvider).issueAccessToken(42L);
+        inOrder.verify(refreshTokenStore).rotate(42L, "old-rt-jti", "new-rt-jti", REFRESH_TTL);
     }
 
     @ParameterizedTest
@@ -193,8 +195,8 @@ class AuthTokenServiceTest {
     }
 
     @Test
-    @DisplayName("이미 사용된 Refresh Token 재사용이 탐지되면 REFRESH_TOKEN_REUSED 예외를 전파하고 Access Token을 발급하지 않는다")
-    void propagatesReusedExceptionAndSkipsAccessTokenIssuanceWhenRotateFails() {
+    @DisplayName("이미 사용된 Refresh Token 재사용이 탐지되면 REFRESH_TOKEN_REUSED 예외를 전파한다")
+    void propagatesReusedExceptionWhenRotateFails() {
         TokenClaims oldClaims =
                 new TokenClaims(42L, TokenType.REFRESH, "used-rt-jti", NOW.minusSeconds(60), NOW.plus(REFRESH_TTL));
         Member activeMember = createActiveMember(42L);
@@ -212,8 +214,6 @@ class AuthTokenServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(AuthErrorCode.REFRESH_TOKEN_REUSED);
-
-        verify(jwtTokenProvider, never()).issueAccessToken(any());
     }
 
     @Test
