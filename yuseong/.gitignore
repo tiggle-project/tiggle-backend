@@ -1,2 +1,9 @@
 # 개인 핸드오프 문서 (로컬 세션 이어가기용, 원격 저장소 제외)
 docs/handoff/
+
+# VS Code Java(Eclipse JDT) 빌드 산출물 및 메타파일
+bin/
+*.class
+.classpath
+.project
+.settings/

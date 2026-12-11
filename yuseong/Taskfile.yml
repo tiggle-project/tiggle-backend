@@ -89,7 +89,7 @@ tasks:
       - ./gradlew clean {{.CLI_ARGS}}
 
   run:
-    desc: ticketing-core 애플리케이션을 로컬에서 실행합니다 (.env 자동 로드)
+    desc: ticketing-core 애플리케이션을 로컬에서 실행합니다 (.env 자동 로드, 기본 local 프로필)
     cmds:
       - task: ensure-env
-      - ./gradlew :ticketing-core:bootRun {{.CLI_ARGS}}
+      - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-local} ./gradlew :ticketing-core:bootRun {{.CLI_ARGS}}

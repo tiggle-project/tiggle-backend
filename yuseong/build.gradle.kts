@@ -74,5 +74,6 @@ subprojects {
 
     tasks.withType<Test>().configureEach {
         useJUnitPlatform()
+        systemProperty("spring.profiles.active", System.getProperty("spring.profiles.active", "test"))
     }
 }
