@@ -14,6 +14,36 @@
 - `infra/`: Docker Compose, k3s 매니페스트, Terraform
 - `docs/`: 자기 구현의 `adr/`, `runbook/`, `experiments/`
 
+## 로컬 PostgreSQL 실행
+
+`yonghwan/`에서 실행합니다. Java 21과 Docker 엔진이 필요합니다.
+
+```powershell
+Copy-Item .env.example .env
+# .env의 POSTGRES_PASSWORD를 로컬 개발용 값으로 변경
+docker compose --profile postgres up -d --wait
+```
+
+Compose는 `.env`를 자동으로 읽습니다. 아래 명령은 같은 값을 PowerShell 세션에 설정하고 앱을 시작합니다.
+
+```powershell
+Get-Content .env | Where-Object { $_ -match '^POSTGRES_[A-Z_]+=' } |
+    ForEach-Object {
+        $name, $value = $_ -split '=', 2
+        Set-Item -LiteralPath "Env:$name" -Value $value
+    }
+.\gradlew.bat :ticketing-core:bootRun
+```
+
+앱이 시작된 뒤 별도 셸에서 V1의 적용 이력을 확인합니다. 같은 DB 볼륨에서 앱을 재시작한 뒤에도 V1 성공 행은 하나입니다.
+
+```powershell
+docker compose --profile postgres exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT version, description, success FROM flyway_schema_history;"'
+.\gradlew.bat build
+```
+
+빌드의 통합 테스트는 Docker를 통해 별도 PostgreSQL 17 컨테이너를 띄웁니다. Redis와 Kafka는 필요할 때 각각 `--profile redis`, `--profile kafka`로 시작하거나 `--profile all`로 함께 시작할 수 있습니다. 로컬 서비스 종료는 `docker compose --profile all down`을 사용합니다.
+
 ## CI
 
 GitHub Actions 워크플로는 저장소 루트의 `.github/workflows/`에만 배치할 수 있습니다. 자기 폴더만 빌드하도록 `paths: ['yonghwan/**']` 필터를 지정한 `yonghwan.yml`을 만들어 주세요.
