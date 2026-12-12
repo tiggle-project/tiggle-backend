@@ -16,7 +16,7 @@ class DomainBoundaryArchitectureTest {
 
     // 1. 팀 공통 6개 도메인 목록
     private static final List<String> DOMAINS =
-        List.of("auth", "organizer", "reservation", "payment", "coupon", "audit");
+            List.of("auth", "organizer", "reservation", "payment", "coupon", "audit");
 
     private static JavaClasses importedClasses;
 
@@ -24,8 +24,8 @@ class DomainBoundaryArchitectureTest {
     static void setUp() {
         // 2. 테스트 클래스를 제외한 메인 프로덕션 코드만 스캔
         importedClasses = new ClassFileImporter()
-            .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-            .importPackages("com.tiggle.core");
+                .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+                .importPackages("com.tiggle.core");
     }
 
     @Test
@@ -39,13 +39,13 @@ class DomainBoundaryArchitectureTest {
 
                 // 3. targetDomain 전체를 금지하되, api 하위 패키지(..api..)만 화이트리스트로 허용
                 noClasses()
-                    .that()
-                    .resideInAPackage("..core." + sourceDomain + "..")
-                    .should()
-                    .dependOnClassesThat(resideInAPackage("..core." + targetDomain + "..")
-                        .and(resideOutsideOfPackage("..core." + targetDomain + ".api..")))
-                    .because(sourceDomain + " 도메인은 " + targetDomain + " 도메인의 api 패키지만 참조할 수 있습니다.")
-                    .check(importedClasses);
+                        .that()
+                        .resideInAPackage("..core." + sourceDomain + "..")
+                        .should()
+                        .dependOnClassesThat(resideInAPackage("..core." + targetDomain + "..")
+                                .and(resideOutsideOfPackage("..core." + targetDomain + ".api..")))
+                        .because(sourceDomain + " 도메인은 " + targetDomain + " 도메인의 api 패키지만 참조할 수 있습니다.")
+                        .check(importedClasses);
             }
         }
     }
