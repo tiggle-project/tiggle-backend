@@ -5,3 +5,9 @@ spring:
     url: jdbc:postgresql://localhost:${POSTGRES_PORT:5432}/${POSTGRES_DB:tiggle}
     username: ${POSTGRES_USER:tiggle}
     password: ${POSTGRES_PASSWORD:}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

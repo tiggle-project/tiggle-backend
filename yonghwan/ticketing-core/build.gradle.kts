@@ -21,6 +21,8 @@ dependencies {
     implementation(libs.spring.boot.starter.web)
     implementation(libs.spring.boot.starter.jdbc)
     implementation(libs.flyway.core)
+    implementation(libs.spring.boot.starter.actuator)
+    implementation(libs.springdoc.openapi.starter.webmvc.ui)
 
     runtimeOnly(libs.flyway.database.postgresql)
     runtimeOnly(libs.postgresql)
