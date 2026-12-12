@@ -1,5 +1,7 @@
 package com.tiggle.core;
 
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackage;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 
 import com.tngtech.archunit.core.domain.JavaClasses;
@@ -14,7 +16,7 @@ class DomainBoundaryArchitectureTest {
 
     // 1. 팀 공통 6개 도메인 목록
     private static final List<String> DOMAINS =
-            List.of("auth", "organizer", "reservation", "payment", "coupon", "audit");
+        List.of("auth", "organizer", "reservation", "payment", "coupon", "audit");
 
     private static JavaClasses importedClasses;
 
@@ -22,8 +24,8 @@ class DomainBoundaryArchitectureTest {
     static void setUp() {
         // 2. 테스트 클래스를 제외한 메인 프로덕션 코드만 스캔
         importedClasses = new ClassFileImporter()
-                .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-                .importPackages("com.tiggle.core");
+            .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
+            .importPackages("com.tiggle.core");
     }
 
     @Test
@@ -35,19 +37,15 @@ class DomainBoundaryArchitectureTest {
                     continue;
                 }
 
-                // 3. sourceDomain 내부 클래스가 targetDomain의 api 외 패키지(..domain.., ..infrastructure.. 등)에 접근하는 것을 금지
+                // 3. targetDomain 전체를 금지하되, api 하위 패키지(..api..)만 화이트리스트로 허용
                 noClasses()
-                        .that()
-                        .resideInAPackage("..core." + sourceDomain + "..")
-                        .should()
-                        .dependOnClassesThat()
-                        .resideInAnyPackage(
-                                "..core." + targetDomain + ".domain..",
-                                "..core." + targetDomain + ".application..",
-                                "..core." + targetDomain + ".infrastructure..",
-                                "..core." + targetDomain + ".presentation..")
-                        .because(sourceDomain + " 도메인은 " + targetDomain + " 도메인의 api 패키지만 참조할 수 있습니다.")
-                        .check(importedClasses);
+                    .that()
+                    .resideInAPackage("..core." + sourceDomain + "..")
+                    .should()
+                    .dependOnClassesThat(resideInAPackage("..core." + targetDomain + "..")
+                        .and(resideOutsideOfPackage("..core." + targetDomain + ".api..")))
+                    .because(sourceDomain + " 도메인은 " + targetDomain + " 도메인의 api 패키지만 참조할 수 있습니다.")
+                    .check(importedClasses);
             }
         }
     }
