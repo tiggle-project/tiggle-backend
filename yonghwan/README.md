@@ -46,7 +46,7 @@ docker compose --profile postgres exec postgres sh -c 'psql -U "$POSTGRES_USER" 
 
 ## CI
 
-GitHub Actions 워크플로는 저장소 루트의 `.github/workflows/`에만 배치할 수 있습니다. 자기 폴더만 빌드하도록 `paths: ['yonghwan/**']` 필터를 지정한 `yonghwan.yml`을 만들어 주세요.
+[yonghwan CI](../.github/workflows/yonghwan.yml)는 용환 구현 폴더나 워크플로를 변경한 main 대상 PR과 main 푸시에서 Java 21로 Gradle 빌드와 테스트를 실행합니다.
 
 ## 진행 현황
 
