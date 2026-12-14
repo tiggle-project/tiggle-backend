@@ -39,3 +39,18 @@ type(scope): 변경 목적
 - 서로 목적이 다른 변경은 커밋을 나눌지 먼저 판단하고, 나누는 경우 각 커밋의 파일 범위를 제안합니다.
 - 작업 단위가 끝난 보고에는 변경 요약, 검증 결과와 함께 추천 커밋명을 제시합니다.
 - 에이전트는 커밋을 직접 실행하지 않고, 사용자가 확인한 뒤 직접 커밋합니다.
+
+## 커밋 전 확인
+
+`git add` 뒤에는 staged 상태를 확인하고 커밋합니다.
+
+```bash
+git status --short
+git diff --cached --check
+git diff --cached --stat
+git commit -m "type(yonghwan): 한국어 변경 내용"
+```
+
+- `git status --short`: `add`되지 않은 수정·새 파일이 남아 있는지 확인합니다.
+- `git diff --cached --check`: staged 변경의 공백 오류를 확인합니다.
+- `git diff --cached --stat`: 실제 커밋 대상의 파일과 변경량을 확인합니다.
