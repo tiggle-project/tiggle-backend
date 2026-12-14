@@ -20,11 +20,12 @@
 
 ```powershell
 Copy-Item .env.example .env
-# .env의 POSTGRES_PASSWORD를 로컬 개발용 값으로 변경
+# .env의 POSTGRES_PASSWORD를 따옴표 없이 로컬 개발용 값으로 변경
 docker compose --profile postgres up -d --wait
 ```
 
 Compose는 `.env`를 자동으로 읽습니다. 아래 명령은 같은 값을 PowerShell 세션에 설정하고 앱을 시작합니다.
+`POSTGRES_PASSWORD`를 포함한 값은 Docker Compose와 PowerShell에서 다르게 해석되지 않도록 따옴표 없이 작성합니다.
 
 ```powershell
 Get-Content .env | Where-Object { $_ -match '^POSTGRES_[A-Z_]+=' } |
