@@ -50,4 +50,4 @@ docker compose --profile postgres exec postgres sh -c 'psql -U "$POSTGRES_USER" 
 
 ## 진행 현황
 
-이슈마다 `docs/handoff/issue-{번호}-handoff.md`를 이 폴더 안에 만들어 진행, 설계 결정, 검증 결과를 기록합니다. 작성 규칙은 [`docs/harness/README.md`](../docs/harness/README.md)를 따르고, 단계를 시작하거나 마치면 [`docs/progress.md`](../docs/progress.md)의 자기 칸도 고쳐 주세요.
+이슈마다 `docs/handoff/issue-{번호}-handoff.md`를 이 폴더 안에 만들어 진행, 설계 결정, 검증 결과를 기록합니다. 작업 규칙은 [`AGENTS.md`](AGENTS.md)와 [`docs/harness/`](docs/harness/)를 따르고, 공용 하네스는 [`../docs/harness/README.md`](../docs/harness/README.md)를 참고합니다. 단계를 시작하거나 마치면 [`../docs/progress.md`](../docs/progress.md)의 자기 칸도 고쳐 주세요.
