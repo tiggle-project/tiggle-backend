@@ -15,9 +15,14 @@ dependencies {
     implementation(libs.flyway.core)
     implementation(libs.springdoc.openapi.starter.webmvc.ui)
     implementation(libs.jjwt.api)
+    implementation(libs.querydsl.core)
+    implementation(libs.querydsl.jpa)
 
     compileOnly(libs.lombok)
     annotationProcessor(libs.lombok)
+    annotationProcessor(variantOf(libs.querydsl.apt) { classifier("jpa") })
+    annotationProcessor(libs.jakarta.persistence.api)
+    annotationProcessor(libs.jakarta.annotation.api)
 
     runtimeOnly(libs.flyway.database.postgresql)
     runtimeOnly(libs.postgresql)
