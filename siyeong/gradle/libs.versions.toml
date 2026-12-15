@@ -1,0 +1,80 @@
+[versions]
+spring-boot = "3.5.16"
+spring-dependency-management = "1.1.7"
+spotless = "8.12.0"
+palantir-java-format = "2.102.0"
+checkstyle = "10.24.0"
+errorprone-plugin = "5.2.0"
+errorprone = "2.43.0"
+archunit = "1.5.1"
+springdoc = "2.8.8"
+
+[plugins]
+
+# 핵심 프레임워크 & 웹/API
+
+##  스프링 부트 실행 패키징 및 하위 라이브러리 호환 버전을 맞춰주는 핵심 플러그인
+spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
+spring-dependency-management = { id = "io.spring.dependency-management", version.ref = "spring-dependency-management" }
+
+# 코드 품질, 포맷팅, 정적 분석 ( 빌드 시 실수를 방지해줌 )
+
+## 빌드 시 코드 포맷팅(들여쓰기, 줄바꿈, import 정렬)을 검사하거나 자동 수정
+### [versions] Palantir Java Format은 Google Java Format을 기반으로 120자 줄 길이 등 현대적인 자바 스타일 규칙을 제공하는 실제 포맷터 엔진
+spotless = { id = "com.diffplug.spotless", version.ref = "spotless" }
+
+## 문법적으로는 맞지만 버그가 되기 쉬운 코드(equals/hashCode 불일치, 반환값 무시, 잘못된 포맷 문자열 등)를 컴파일 단계에서 에러/경고로 잡아냅니다.
+errorprone = { id = "net.ltgt.errorprone", version.ref = "errorprone-plugin" }
+
+[libraries]
+# 핵심 프레임워크 & 웹/API
+
+## REST API 구현을 위한 톰캣 및 Spring MVC 제공
+spring-boot-starter-web = { module = "org.springframework.boot:spring-boot-starter-web" }
+
+## 서버의 생존 여부와 상태를 외부(Docker Compose, 모니터링 도구 등)에서 확인할 수 있게 해주는 운영용 엔드포인트를 열어줌
+spring-boot-starter-actuator = { module = "org.springframework.boot:spring-boot-starter-actuator" }
+
+## DTO 등에 @NotNull, @Size, @Email 같은 입력값 검증 어노테이션을 적용할 때 사용
+spring-boot-starter-validation = { module = "org.springframework.boot:spring-boot-starter-validation" }
+
+## 컨트롤러 분석하여 스웨거 자동 생성
+springdoc-openapi-starter-webmvc-ui = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
+
+
+# 데이터베이스 & 마이그레이션
+
+## JPA를 이용해 자바 객체 및 데이터베이스 테이블 매핑, SQL 자동 생성
+spring-boot-starter-data-jpa = { module = "org.springframework.boot:spring-boot-starter-data-jpa" }
+
+## 자바 애플리케이션이 PostgreSQL과 통신할 수 있게 하는 JDBC 드라이버
+postgresql = { module = "org.postgresql:postgresql" }
+
+## DB 스키마 버전 관리 도구
+flyway-core = { module = "org.flywaydb:flyway-core" }
+flyway-database-postgresql = { module = "org.flywaydb:flyway-database-postgresql" }
+
+# 코드 품질, 포맷팅, 정적 분석 ( 빌드 시 실수를 방지해줌 )
+
+## 문법적으로는 맞지만 버그가 되기 쉬운 코드(equals/hashCode 불일치, 반환값 무시, 잘못된 포맷 문자열 등)를 컴파일 단계에서 에러/경고로 잡아냅니다.
+errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
+
+# 아키텍처 & 통합 테스트
+
+## 패키지 간 의존성 규칙을 JUnit5 테스트 코드를 통해 검증
+archunit-junit5 = { module = "com.tngtech.archunit:archunit-junit5", version.ref = "archunit" }
+
+## JUnit5, Mockito, AssertJ, MockMvc 등 단위·통합 테스트에 필요한 기본 테스트 스택과 Gradle 실행 런처
+spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
+junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
+
+## Docker를 이용해 실제 PostgreSQL 컨테이너를 일회용으로 띄웠다가 테스트가 끝나면 자동으로 지워주는 도구
+## H2 같은 인메모리 DB 대신 운영 환경과 동일한 PostgreSQL 버전으로 테스트할 수 있어 쿼리나 Flyway 스크립트 불일치 문제를 원천 차단
+spring-boot-testcontainers = { module = "org.springframework.boot:spring-boot-testcontainers" }
+testcontainers-junit-jupiter = { module = "org.testcontainers:junit-jupiter" }
+testcontainers-postgresql = { module = "org.testcontainers:postgresql" }
+
+
+
+
+
