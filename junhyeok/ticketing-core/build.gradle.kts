@@ -23,6 +23,8 @@ dependencies {
 
     testImplementation(libs.spring.boot.starter.test)
     testRuntimeOnly(libs.junit.platform.launcher)
+
+    testImplementation(libs.archunit.junit5)
 }
 
 tasks.test {
