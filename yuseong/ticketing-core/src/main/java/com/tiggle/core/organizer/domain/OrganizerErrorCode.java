@@ -18,7 +18,7 @@ public enum OrganizerErrorCode implements ErrorCode {
     INVALID_SCHEDULE_STATUS_TRANSITION(
             HttpStatus.CONFLICT, "ORG_INVALID_SCHEDULE_STATUS_TRANSITION", "현재 회차 상태에서는 요청한 상태로 전환할 수 없습니다."),
     SEAT_LAYOUT_NOT_MODIFIABLE(
-            HttpStatus.CONFLICT, "ORG_SEAT_LAYOUT_NOT_MODIFIABLE", "오픈 대기 상태의 회차에서만 좌석 배치를 변경할 수 없습니다."),
+            HttpStatus.CONFLICT, "ORG_SEAT_LAYOUT_NOT_MODIFIABLE", "오픈 대기 상태의 회차에서만 좌석 배치를 변경할 수 있습니다."),
     INVALID_SEAT_GRADE_INPUT(HttpStatus.BAD_REQUEST, "ORG_INVALID_SEAT_GRADE_INPUT", "좌석 등급과 가격 정보가 올바르지 않습니다."),
     INVALID_SEAT_INPUT(HttpStatus.BAD_REQUEST, "ORG_INVALID_SEAT_INPUT", "좌석 좌표 정보가 올바르지 않습니다."),
     INVALID_IMAGE_TYPE(HttpStatus.BAD_REQUEST, "ORG_INVALID_IMAGE_TYPE", "허용되지 않은 이미지 형식입니다."),
