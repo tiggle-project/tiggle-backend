@@ -5,6 +5,7 @@ import org.springframework.boot.testcontainers.service.connection.ServiceConnect
 import org.springframework.context.annotation.Bean;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.PostgreSQLContainer;
+import org.testcontainers.kafka.KafkaContainer;
 
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfiguration {
@@ -23,5 +24,11 @@ public class TestcontainersConfiguration {
     public GenericContainer<?> redisContainer() {
         return new GenericContainer<>("redis:7-alpine")
             .withExposedPorts(6379);
+    }
+
+    @Bean
+    @ServiceConnection
+    public KafkaContainer kafkaContainer() {
+        return new KafkaContainer("apache/kafka:3.9.1");
     }
 }

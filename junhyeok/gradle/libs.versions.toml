@@ -23,3 +23,6 @@ testcontainers-postgresql = { module = "org.testcontainers:postgresql" }
 
 spring-boot-starter-data-redis = { module = "org.springframework.boot:spring-boot-starter-data-redis" }
 testcontainers-core = { module = "org.testcontainers:testcontainers" }
+
+spring-kafka = { module = "org.springframework.kafka:spring-kafka" }
+testcontainers-kafka = { module = "org.testcontainers:kafka" }

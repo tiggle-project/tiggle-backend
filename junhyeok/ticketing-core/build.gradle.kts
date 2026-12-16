@@ -36,6 +36,9 @@ dependencies {
 
     implementation(libs.spring.boot.starter.data.redis)
     testImplementation(libs.testcontainers.core)
+
+    implementation(libs.spring.kafka)
+    testImplementation(libs.testcontainers.kafka)
 }
 
 tasks.test {
