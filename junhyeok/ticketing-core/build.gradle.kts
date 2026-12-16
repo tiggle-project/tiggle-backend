@@ -25,6 +25,8 @@ dependencies {
     testRuntimeOnly(libs.junit.platform.launcher)
 
     testImplementation(libs.archunit.junit5)
+
+    implementation(libs.springdoc.openapi.starter.webmvc.ui)
 }
 
 tasks.test {
