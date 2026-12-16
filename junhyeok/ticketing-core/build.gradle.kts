@@ -33,6 +33,9 @@ dependencies {
 
     testImplementation(libs.spring.boot.testcontainers)
     testImplementation(libs.testcontainers.postgresql)
+
+    implementation(libs.spring.boot.starter.data.redis)
+    testImplementation(libs.testcontainers.core)
 }
 
 tasks.test {
