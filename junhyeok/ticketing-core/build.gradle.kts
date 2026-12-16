@@ -27,6 +27,9 @@ dependencies {
     testImplementation(libs.archunit.junit5)
 
     implementation(libs.springdoc.openapi.starter.webmvc.ui)
+
+    implementation(libs.spring.boot.starter.jdbc)
+    runtimeOnly(libs.postgresql)
 }
 
 tasks.test {
