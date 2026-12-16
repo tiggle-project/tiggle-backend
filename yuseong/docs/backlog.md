@@ -1,6 +1,6 @@
 # 마일스톤 간 이월 과제 백로그
 
-> 최종 갱신: 2026-12-11. 이전 마일스톤에서 의도적으로 후속 단계에 넘긴 기능 연결, 성능 측정, 품질 정비 및 정책 동기화 과제를 추적하는 단일 문서입니다. 새 마일스톤이나 이슈의 작업 단위 계획을 수립할 때 [work-unit-guide.md](harness/work-unit-guide.md) 절차에 따라 현재 단계에 해당하는 이월 과제를 먼저 확인하고 작업 단위에 반영합니다.
+> 최종 갱신: 2026-12-16. 이전 마일스톤에서 의도적으로 후속 단계에 넘긴 기능 연결, 성능 측정, 품질 정비 및 정책 동기화 과제를 추적하는 단일 문서입니다. 새 마일스톤이나 이슈의 작업 단위 계획을 수립할 때 [work-unit-guide.md](harness/work-unit-guide.md) 절차에 따라 현재 단계에 해당하는 이월 과제를 먼저 확인하고 작업 단위에 반영합니다.
 
 ## 상태 범례
 
@@ -23,6 +23,11 @@
   - **출처**: [handoff-m1-1.md](handoff/handoff-m1-1.md) (M1-1 U4, U12), [ADR-001-token-storage-and-blacklist.md](adr/ADR-001-token-storage-and-blacklist.md) 4절
   - **배경과 내용**: 권한 변경과 탈퇴 즉시 반영을 위해 인증 필터가 매 요청마다 `MemberRepository.findById` PK 단건 조회를 수행합니다. 부하 테스트 단계에서 병목 여부를 실측하고, 기준을 초과하면 `ADR-001` 4절의 `auth:member-state:{memberId}` Cache-Aside 및 `MGET` 1회 통합 조회 설계로 전환합니다.
   - **완료 조건**: 부하 테스트 실측 수치를 기록하고, 유지 또는 Redis 캐시 전환 결과를 ADR에 갱신합니다.
+
+- **BL-008 (`open`)**: `OrganizerScheduleService.replaceSeatLayout` 대량 좌석 등록 성능 측정 및 Bulk Insert 전환 검토
+  - **출처**: [OrganizerScheduleService.java](../ticketing-core/src/main/java/com/tiggle/core/organizer/application/OrganizerScheduleService.java), [Seat.java](../ticketing-core/src/main/java/com/tiggle/core/organizer/domain/Seat.java)
+  - **배경과 내용**: `Seat` 엔티티가 `GenerationType.IDENTITY` 전략을 사용하므로 Hibernate의 JDBC Batch Insert가 비활성화되어, `seatRepository.saveAll` 호출 시 좌석 수만큼 단건 `INSERT` 쿼리가 실행됩니다. 좌석 등급(`SeatGrade`)은 건수가 적어 JPA `saveAll`을 유지하되, 대규모 공연장(1,000석, 5,000석, 10,000석 이상) 기준으로 `seatRepository.saveAll`의 응답 시간과 쿼리 수를 실측하고, 병목이 확인되면 `JdbcTemplate.batchUpdate`와 `rewriteBatchedStatements=true` 기반 Bulk Insert로 전환을 검토합니다.
+  - **완료 조건**: 규모별(1,000석, 5,000석, 10,000석 등) 좌석 일괄 등록 성능 실측 결과를 기록하고, 유지 또는 Bulk Insert 전환 전후 비교 수치를 문서화합니다.
 
 ### M3-2 Outbox와 Kafka
 
