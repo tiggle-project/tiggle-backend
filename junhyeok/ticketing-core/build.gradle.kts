@@ -30,6 +30,9 @@ dependencies {
 
     implementation(libs.spring.boot.starter.jdbc)
     runtimeOnly(libs.postgresql)
+
+    testImplementation(libs.spring.boot.testcontainers)
+    testImplementation(libs.testcontainers.postgresql)
 }
 
 tasks.test {
