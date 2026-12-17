@@ -65,7 +65,7 @@ eunhyeon/
 
 ## 5. 작업 단위와 현재 상태
 
-- 계획 승인 상태: 단위 1 승인(2026-12-17). 단위 2·3 승인(2026-12-17, Error Prone은 선택지 B)
+- 계획 승인 상태: 단위 1 승인(2026-12-17). 단위 2·3 승인(2026-12-17, Error Prone은 선택지 B). 단위 4·5 승인(2026-12-17, 공개 창구와 순환 금지)
 - 갱신 이력: 2026-12-17 단위 2(공통 빌드 설정을 루트로), 단위 3(린트 도구)을 추가했습니다. 2절에서 제외했던 린트를, 도메인 코드가 생기기 전에 붙이기 위해 개인 작업 2보다 앞에 둡니다. m0.md에 없는 항목이며 사용자가 요청했습니다.
 - 사용자 확인: 구현 전에 스펙(이 문서 4~5절)을 먼저 쓰고 승인받는다. push와 PR은 내용을 먼저 보여 준 뒤에 한다.
 
@@ -163,6 +163,68 @@ eunhyeon/
   6. 2~5의 임시 코드를 지운 뒤 `git status --short`가 깨끗하고 `./gradlew build`가 다시 통과
   7. 변경이 `eunhyeon/` 안에만 있고 `git diff --check` 통과
 
+### 단위 4. 도메인 패키지와 경계 규칙 — done(커밋 전 리뷰 대기)
+
+- 사용자 결정(2026-12-17): 결정 1은 선택지 A(공개 창구), 결정 2는 순환 참조 금지를 넣음.
+- 구현 결과: 스펙대로 구현했습니다. 도메인별 규칙 6개를 `CompositeArchRule`로 묶어 규칙 1·2를 각각 테스트 하나로 만들었습니다. 규칙 문장은 테스트 클래스 위 주석에 그대로 적었습니다.
+- 검증(2026-12-17, 위반 코드는 넣고 확인한 뒤 바로 지움)
+  1. 통과: `./gradlew build` 종료 코드 0. `DomainBoundaryArchTest` tests=3, failures=0(`outsideClassesUseOnlyDomainApi`, `apiDoesNotExposeDomainInternals`, `domainsAreFreeOfCycles`)
+  2. 통과: `auth` → `reservation` 내부 클래스 → 규칙 1만 실패
+  3. 통과: 루트 패키지 → `auth` 내부 클래스 → 규칙 1만 실패
+  4. 통과: `ReservationApi`가 내부 클래스를 반환 → 규칙 2만 실패
+  5. 통과: `reservation` → `organizer.api`, `organizer` → `reservation.api` → 규칙 3만 실패
+  6. 통과: `auth` → `reservation.api`만 참조 → 세 규칙 모두 통과
+  7. 통과: 임시 파일을 지운 뒤 이번 단위 파일만 남고 `./gradlew build` 성공
+  8. 통과: 변경은 `eunhyeon/` 안에만 있음, `git diff --check` 통과
+
+- 목표 동작: 한 도메인이 다른 도메인의 공개 창구(`api` 패키지) 밖 클래스를 참조하면 `./gradlew build`의 ArchUnit 테스트가 실패한다.
+- 근거(m0.md 개인 작업 2): 도메인끼리 엔티티나 리포지토리를 가져다 쓰면 한 도메인을 고칠 때 다른 도메인이 깨지고, M7처럼 일부를 별도 서버로 떼어 내기 어려워집니다.
+- M3(이벤트) 전에 도메인끼리 직접 불러야 하는 곳(m1.md, feature-spec.md 기준)
+  - `auth` → `reservation`: 탈퇴 시 진행 중 예약 검사(M1-3 작업 5)
+  - `reservation` → `organizer`: 좌석 선점 시 회차·좌석 상태 확인과 변경(RSV-01)
+  - `organizer` → `auth`: 주최자의 자기 행사 검사(AUTH-07)는 인증 정보만 쓰면 되므로 `auth` 내부를 볼 필요가 없습니다.
+- 결정 필요 1: 경계 규칙 방식
+  - 선택지 A(추천): 공개 창구 방식. 도메인마다 `api` 패키지를 두고, 다른 도메인은 그 패키지만 참조합니다. 위 직접 호출(탈퇴 검사, 좌석 선점)을 M3 전에 구현할 수 있고, ArchUnit 규칙이 패키지 이름 하나로 정해져 읽기 쉽습니다.
+  - 선택지 B: 전면 금지 방식. 도메인끼리 어떤 클래스도 참조하지 않습니다. 가장 엄격하지만, 이벤트가 생기는 M3 전에는 탈퇴 검사와 좌석 선점을 구현할 수 없습니다.
+  - 선택지 C: 최상위 패키지 공개 방식(Spring Modulith 기본). 도메인 최상위 패키지의 클래스는 공개, 하위 패키지는 내부로 봅니다. 공개 대상이 "최상위에 둔 것"이라 파일을 어디 두느냐로 공개 여부가 바뀌고, 실수로 최상위에 둔 클래스가 그대로 공개됩니다.
+- 결정 필요 2: 도메인 사이 순환 참조 금지를 넣을지
+  - 추천: 넣습니다. A→B, B→A가 모두 생기면 둘을 떼어 낼 수 없어 경계 규칙의 목적(M7 분리)이 무너집니다.
+  - 이 규칙의 결과: `reservation` → `organizer`(좌석 선점)가 있으므로 `organizer`는 `reservation`을 부를 수 없습니다. ORG-02 "회차별 판매 현황"은 `organizer`가 가진 좌석 상태(`SOLD` 수)로 계산해야 합니다. 즉 좌석 상태는 `organizer`가 소유하고 `reservation`이 공개 창구로 바꾸는 구조가 됩니다. 이 구조는 M1-2에서 확정합니다.
+- 규칙(선택지 A와 순환 금지 기준, 한 문장): "도메인 밖의 클래스는 그 도메인의 `api` 패키지만 참조하고, `api` 패키지는 자기 도메인 내부를 드러내지 않으며, 도메인 사이에 순환 참조가 없다."
+  1. 도메인 `D` 밖의 모든 클래스(다른 도메인, 루트 패키지 포함)는 `D`의 `api` 밖 클래스에 의존하지 않는다. 다른 도메인만 막으면 루트 패키지의 설정 클래스가 내부를 직접 쓰는 길이 남습니다.
+  2. `D.api`의 클래스는 `D`의 `api` 밖 클래스에 의존하지 않는다. 공개 인터페이스가 엔티티를 반환하면 엔티티가 그대로 다른 도메인에 노출되기 때문입니다. 구현 클래스가 `api` 인터페이스를 구현하는 방향(내부 → `api`)은 허용됩니다.
+  3. `com.tiggle.core.(*)` 단위로 순환 참조가 없다.
+  - 적용 범위: `main` 코드만 검사합니다(테스트 코드 제외). 테스트는 여러 도메인을 함께 조립할 수 있어야 합니다.
+- 패키지 구성(M0 범위)
+  - `com.tiggle.core.{auth, organizer, reservation, payment, coupon, audit}` 여섯 도메인. m0.md가 팀 공통으로 맞추라고 한 구분입니다.
+  - 도메인마다 `api` 패키지에 빈 인터페이스 하나(`AuthApi`, `OrganizerApi`, `ReservationApi`, `PaymentApi`, `CouponApi`, `AuditApi`)를 둡니다.
+  - 도메인 내부 하위 패키지(예: `domain`, `application`, `infrastructure`)는 M1에서 실제 클래스가 생길 때 정합니다. 빈 패키지를 미리 만들지 않습니다.
+  - 공용 패키지(`common`)도 아직 만들지 않습니다. 생기면 "`common`은 어떤 도메인에도 의존하지 않는다" 규칙을 같은 테스트에 추가합니다.
+- 변경 파일
+  - 비문서: `gradle/libs.versions.toml`(ArchUnit `1.5.1`, Maven Central 최신 2026-12-17 확인), `ticketing-core/build.gradle.kts`(테스트 의존성), `api` 인터페이스 6개
+  - 테스트: `ticketing-core/src/test/java/com/tiggle/core/architecture/DomainBoundaryArchTest.java`(새로 만듦)
+- 테스트: 새로 추가. 위반 코드를 넣으면 실패, 지우면 통과하는 것을 아래 검증 항목 2~6으로 확인합니다.
+- 결정 의존: 위 결정 2개
+- 나눈 근거: 패키지와 그 패키지를 검사하는 테스트는 나누면 안 되는 경우(동작과 그 테스트)라 한 단위로 둡니다. 비문서 파일이 8개라 크기 신호(6개 이상)에 걸리지만, 그중 6개는 내용이 없는 인터페이스라 나누지 않습니다.
+- 검증 항목
+  1. `./gradlew build` 종료 코드 0, ArchUnit 테스트 3개(규칙 1~3)가 실행되고 통과(테스트 결과 XML)
+  2. `auth`에 `reservation` 내부 클래스를 참조하는 코드를 임시로 넣으면 규칙 1 실패
+  3. 루트 패키지(`com.tiggle.core`)에 `auth` 내부 클래스를 참조하는 코드를 넣으면 규칙 1 실패
+  4. `reservation.api` 인터페이스가 `reservation` 내부 클래스를 반환하게 하면 규칙 2 실패
+  5. `reservation` → `organizer.api`, `organizer` → `reservation.api` 참조를 함께 넣으면 규칙 3 실패
+  6. `auth` → `reservation.api` 참조만 넣으면 통과(허용 경로가 막히지 않음)
+  7. 임시 코드를 지운 뒤 `git status --short`에 이번 단위 변경만 남고 `./gradlew build` 통과
+  8. 변경이 `eunhyeon/` 안에만 있고 `git diff --check` 통과
+
+### 단위 5. 경계 규칙 ADR — pending
+
+- 목표 동작: 단위 4에서 고른 경계 규칙과 그 이유, 감수한 단점이 `docs/adr/ADR-001-domain-boundary.md`에 남는다.
+- 근거: m0.md 개인 작업 2가 "규칙과 그렇게 정한 이유는 PR 설명이나 ADR에 기록"을 요구합니다. PR 설명은 머지 후 찾기 어려워 ADR로 남깁니다.
+- 변경 파일: `eunhyeon/docs/adr/ADR-001-domain-boundary.md`(새로 만듦, [docs/templates/adr.md](../../../docs/templates/adr.md) 형식)
+- 결정 의존: 단위 4의 결정 2개
+- 나눈 근거: 문서만 바꾸는 변경은 동작 변경과 섞지 않습니다.
+- 검증 항목: ADR의 규칙 문장과 단위 4 테스트의 규칙 1~3이 일치하는지 대조, 링크가 실제 파일을 가리키는지 확인
+
 ## 6. 검증 상태
 
 2026-12-17, 로컬(Windows, JDK 21.0.10, Git Bash) 기준입니다.
@@ -184,4 +246,4 @@ eunhyeon/
 
 ## 8. 바로 다음 채팅 작업 (pending)
 
-- 개인 작업 2(도메인 패키지와 경계 규칙)의 스펙을 이 문서 5절에 단위로 추가하고 승인받기. 경계 규칙 방식(공개 창구, 전면 금지, 최상위 패키지 공개)을 정하는 결정이 포함됩니다.
+- 단위 4 diff 리뷰와 커밋, 그다음 단위 5(경계 규칙 ADR)
