@@ -17,8 +17,8 @@
 - Issue: 없음(2026-12-17 `gh issue list` 결과 0건, 실제 확인)
 - 브랜치: `feat/eunhyeon-m0`, 작업 위치 `C:\tiggle`
 - 시작 HEAD: `69bebee`
-- 현재 HEAD: `d346503`(단위 4). 원격에 push하지 않음, PR 없음(로컬 판단)
-- 단위별 커밋: 단위 1 `e07a543`, 단위 2 `fb5a02d`, 단위 3 `c9cd9df`, 단위 4 `d346503`
+- 기록 시점 HEAD: `ee10a50`(단위 5). 이 문서를 고친 커밋은 이 값보다 하나 뒤입니다. 원격에 push하지 않음, PR 없음(로컬 판단)
+- 단위별 커밋: 단위 1 `e07a543`, 단위 2 `fb5a02d`, 단위 3 `c9cd9df`, 단위 4 `d346503`, 핸드오프 정리 `3db1ebf`, 단위 5 `ee10a50`
 
 ## 2. 목표와 범위
 
@@ -61,6 +61,8 @@ eunhyeon/
   ticketing-core/src/test/java/com/tiggle/core/
     TicketingCoreApplicationTests.java
     architecture/DomainBoundaryArchTest.java
+  docs/adr/ADR-001-domain-boundary.md # 도메인 경계 규칙 결정 기록
+  docs/handoff/m0-handoff.md          # 이 문서
 ```
 
 ### 설계 결정과 이유
@@ -124,7 +126,7 @@ eunhyeon/
 - 검증: 위반 코드를 넣어 확인한 뒤 지움. `auth` → `reservation` 내부, 루트 → `auth` 내부는 규칙 1만 실패. `ReservationApi`가 내부 클래스 반환은 규칙 2만 실패. `reservation` ↔ `organizer` 상호 `api` 참조는 규칙 3만 실패. `auth` → `reservation.api`만 참조하면 모두 통과
 - 한계: 도메인 내부 하위 패키지와 `common`은 아직 없음. `common`이 생기면 "`common`은 어떤 도메인에도 의존하지 않는다" 규칙을 같은 테스트에 추가
 
-### 단위 5. 경계 규칙 ADR — done(커밋 전 리뷰 대기)
+### 단위 5. 경계 규칙 ADR — done `ee10a50`
 
 - 구현 결과: [ADR-001](../adr/ADR-001-domain-boundary.md)을 템플릿 형식으로 썼습니다. 리뷰 제안을 받아 "운영 원칙"에 두 가지를 넣었습니다. `api`에는 인터페이스·DTO·예외만 두고 구현은 도메인 내부에 둔다는 것, `common`·`config` 같은 최상위 패키지도 규칙 1에서 도메인 밖이라는 것입니다. 내부 하위 패키지 이름은 M1에서 정하므로 적지 않았습니다.
 - 검증(2026-12-17, 스크립트): 규칙 문장이 테스트 주석과 같음, 테스트 이름 3개·도메인 6개·검사 범위(`main`만)·슬라이스 패턴이 테스트와 일치, 링크 3개가 실제 파일을 가리킴, 템플릿 절 5개 모두 있음
