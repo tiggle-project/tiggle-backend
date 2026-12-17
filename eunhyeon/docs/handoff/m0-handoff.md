@@ -113,7 +113,19 @@ eunhyeon/
   3. 클래스 major version 65 유지
   4. `ticketing-core/build.gradle.kts`에 툴체인, 인코딩, `useJUnitPlatform` 설정이 남아 있지 않음
 
-### 단위 3. 린트 도구(Spotless, Checkstyle, Error Prone) — pending
+### 단위 3. 린트 도구(Spotless, Checkstyle, Error Prone) — done
+
+- 구현 결과: 스펙대로 구현했습니다. Error Prone은 선택지 B(`-Werror` 없음)입니다. Spotless의 `removeUnusedImports()`는 넣지 않았습니다. Palantir Java Format이 미사용 import를 직접 잡는 것을 검증 2b로 확인했고, 넣으면 google-java-format 의존성이 하나 더 붙기 때문입니다.
+- 검증(2026-12-17, 위반 코드는 넣고 확인한 뒤 바로 지움)
+  1. 통과: 현재 코드로 `./gradlew build` 종료 코드 0. `spotlessCheck`, `checkstyleMain` 실행, `checkstyleTest` SKIPPED
+  2. 통과: 들여쓰기 2칸 파일 → `spotlessJavaCheck FAILED`
+  - 2b. 통과: 미사용 import → `spotlessJavaCheck FAILED`
+  3. 통과: `import java.util.*;` → `checkstyleMain FAILED`
+  4. 통과(B 기준): `main`의 `"a".equals(Integer)` → `warning: [EqualsIncompatibleType]`, 빌드 성공. `test`에 넣어도 같은 경고가 나와 Error Prone이 테스트 코드에도 걸리는 것을 확인
+  5. 통과: 테스트 메서드 `context_loads` → 빌드 성공. 같은 이름 규칙 위반을 `main`에 넣으면 `checkstyleMain FAILED`
+  6. 통과: 임시 파일을 지운 뒤 작업 트리에 이번 단위 변경만 남고 `./gradlew build` 성공
+  7. 통과: 변경은 `eunhyeon/` 안에만 있음, `git diff --cached --check` 통과
+  - 추가: 스테이징한 내용만 빈 폴더에 꺼내 `./gradlew build` 성공(`config/` 누락 없음)
 
 - 목표 동작: 포맷이 어긋나거나, 금지한 코드 모양이 있거나, 버그 패턴이 있는 코드는 `./gradlew build`에서 실패한다.
 - 변경 파일
@@ -167,8 +179,9 @@ eunhyeon/
 
 ## 7. 남은 위험과 다음 작업
 
-- 다음 작업: 5절 단위 2·3, 그다음 [m0.md](../../../docs/milestones/m0.md) 개인 작업 2(도메인 패키지와 경계 규칙)
+- 위험: Error Prone 경고는 빌드를 막지 않습니다(결정 B). 경고가 생기면 빌드 로그에서 직접 봐야 합니다.
+- 다음 작업: [m0.md](../../../docs/milestones/m0.md) 개인 작업 2(도메인 패키지와 경계 규칙)
 
 ## 8. 바로 다음 채팅 작업 (pending)
 
-- 승인 대기: 5절 단위 2, 단위 3(단위 3은 Error Prone 경고 처리 결정 포함)
+- 개인 작업 2(도메인 패키지와 경계 규칙)의 스펙을 이 문서 5절에 단위로 추가하고 승인받기. 경계 규칙 방식(공개 창구, 전면 금지, 최상위 패키지 공개)을 정하는 결정이 포함됩니다.
