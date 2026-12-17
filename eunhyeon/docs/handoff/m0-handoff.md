@@ -124,7 +124,10 @@ eunhyeon/
 - 검증: 위반 코드를 넣어 확인한 뒤 지움. `auth` → `reservation` 내부, 루트 → `auth` 내부는 규칙 1만 실패. `ReservationApi`가 내부 클래스 반환은 규칙 2만 실패. `reservation` ↔ `organizer` 상호 `api` 참조는 규칙 3만 실패. `auth` → `reservation.api`만 참조하면 모두 통과
 - 한계: 도메인 내부 하위 패키지와 `common`은 아직 없음. `common`이 생기면 "`common`은 어떤 도메인에도 의존하지 않는다" 규칙을 같은 테스트에 추가
 
-### 단위 5. 경계 규칙 ADR — pending
+### 단위 5. 경계 규칙 ADR — done(커밋 전 리뷰 대기)
+
+- 구현 결과: [ADR-001](../adr/ADR-001-domain-boundary.md)을 템플릿 형식으로 썼습니다. 리뷰 제안을 받아 "운영 원칙"에 두 가지를 넣었습니다. `api`에는 인터페이스·DTO·예외만 두고 구현은 도메인 내부에 둔다는 것, `common`·`config` 같은 최상위 패키지도 규칙 1에서 도메인 밖이라는 것입니다. 내부 하위 패키지 이름은 M1에서 정하므로 적지 않았습니다.
+- 검증(2026-12-17, 스크립트): 규칙 문장이 테스트 주석과 같음, 테스트 이름 3개·도메인 6개·검사 범위(`main`만)·슬라이스 패턴이 테스트와 일치, 링크 3개가 실제 파일을 가리킴, 템플릿 절 5개 모두 있음
 
 - 목표 동작: 단위 4에서 고른 경계 규칙과 그 이유, 감수한 단점이 `docs/adr/ADR-001-domain-boundary.md`에 남는다.
 - 근거: m0.md 개인 작업 2가 "규칙과 그렇게 정한 이유는 PR 설명이나 ADR에 기록"을 요구합니다. PR 설명은 머지 후 찾기 어려워 ADR로 남깁니다.
@@ -146,8 +149,8 @@ eunhyeon/
 
 - 위험: Error Prone 경고는 빌드를 막지 않습니다(결정 B). 경고가 생기면 빌드 로그에서 직접 봐야 합니다.
 - 위험: 좌석 상태를 `organizer`가 소유하는 구조(단위 4의 제약)가 M1-2 설계와 맞지 않으면 경계 규칙을 다시 봐야 합니다.
-- 다음 작업: 5절 단위 5, 그다음 [m0.md](../../../docs/milestones/m0.md) 개인 작업 3(springdoc-openapi 연결)
+- 다음 작업: [m0.md](../../../docs/milestones/m0.md) 개인 작업 3(springdoc-openapi 연결)
 
 ## 8. 바로 다음 채팅 작업 (pending)
 
-- 단위 5(경계 규칙 ADR): 대상 파일 `eunhyeon/docs/adr/ADR-001-domain-boundary.md`. 코드는 수정하지 않음. 검증은 5절 단위 5의 검증 항목.
+- 단위 5 diff 리뷰와 커밋, 그다음 개인 작업 3(springdoc-openapi 연결) 스펙 작성
