@@ -17,8 +17,8 @@
 - Issue: 없음(2026-12-17 `gh issue list` 결과 0건, 실제 확인)
 - 브랜치: `feat/eunhyeon-m0`, 작업 위치 `C:\tiggle`
 - 시작 HEAD: `69bebee`
-- 기록 시점 HEAD: `8627265`(단위 6). 이 문서를 고친 커밋은 이 값보다 하나 뒤입니다. 원격에 push하지 않음, PR 없음(로컬 판단)
-- 단위별 커밋: 단위 1 `e07a543`, 단위 2 `fb5a02d`, 단위 3 `c9cd9df`, 단위 4 `d346503`, 핸드오프 정리 `3db1ebf`, 단위 5 `ee10a50`, 핸드오프 최신화 `5f36dcb`, 단위 6 `8627265`
+- 기록 시점 HEAD: `d4dbd08`(단위 7). 이 문서를 고친 커밋은 이 값보다 하나 뒤입니다. 원격에 push하지 않음, PR 없음(로컬 판단)
+- 단위별 커밋: 단위 1 `e07a543`, 단위 2 `fb5a02d`, 단위 3 `c9cd9df`, 단위 4 `d346503`, 핸드오프 정리 `3db1ebf`, 단위 5 `ee10a50`, 핸드오프 최신화 `5f36dcb`, 단위 6 `8627265`, 단위 7 `d4dbd08`
 
 ## 2. 목표와 범위
 
@@ -33,8 +33,9 @@ Tiggle은 이후 `mock-pg`(M3), `notification-service`(M7), `settlement-batch`(M
 ## 4. 핵심 기술 계약 (스펙)
 
 - 입력: `eunhyeon/` 폴더에서 `./gradlew build` 실행
-- 출력: 종료 코드 0. `ticketing-core` 컴파일, 린트(Spotless, Checkstyle, Error Prone), 테스트(컨텍스트 로딩 1개, 경계 규칙 3개, OpenAPI 문서 2개), bootJar 생성
+- 출력: 종료 코드 0. `ticketing-core` 컴파일, 린트(Spotless, Checkstyle, Error Prone), 테스트(컨텍스트 로딩 1개, 경계 규칙 3개, OpenAPI 문서 2개, 헬스 체크 2개), bootJar 생성. 인프라 없이 통과합니다.
 - 인프라 계약: `docker compose --profile <db|redis|kafka|all> up -d`로 띄웁니다. 포트는 `127.0.0.1`의 5432, 6379, 9092이고 `POSTGRES_PORT`, `REDIS_PORT`, `KAFKA_PORT` 환경 변수로 바꿉니다. 앱 설정(단위 8)도 같은 변수를 읽습니다.
+- 헬스 계약: Compose와 같은 이름의 Spring profile(`db`, `redis`, `kafka`, 그룹 `all`)로 앱을 띄우면 `/actuator/health`에 그 인프라만 구성 요소로 나옵니다. 하나라도 DOWN이면 전체 DOWN(503). 응답에는 이름과 상태만 있고 상세 정보는 없습니다.
 - 실행 계약: `./gradlew :ticketing-core:bootRun`으로 띄우면 8080 포트에서 `/v3/api-docs`(OpenAPI JSON)와 `/swagger-ui/index.html`(Swagger UI)이 열립니다.
 - 실패 계약: 포맷 위반, Checkstyle 규칙 위반(`main`), 도메인 경계 위반이 있으면 빌드가 실패합니다. Error Prone 경고는 빌드를 막지 않습니다(결정 B).
 - 버전 계약(모두 `gradle/libs.versions.toml`에만 적음, 2026-12-17 Maven Central·Gradle 플러그인 포털 기준 최신 확인)
@@ -62,10 +63,13 @@ eunhyeon/
   ticketing-core/build.gradle.kts     # Spring Boot 플러그인과 의존성만
   ticketing-core/src/main/java/com/tiggle/core/
     TicketingCoreApplication.java
+    config/KafkaHealthIndicator.java  # Spring Boot에 없는 Kafka 헬스 체크
     {auth,organizer,reservation,payment,coupon,audit}/api/*Api.java   # 빈 공개 인터페이스
+  ticketing-core/src/main/resources/application.yml   # 접속 정보 기본값, profile별 헬스 체크
   ticketing-core/src/test/java/com/tiggle/core/
     TicketingCoreApplicationTests.java
     OpenApiDocsTest.java
+    HealthEndpointTest.java
     architecture/DomainBoundaryArchTest.java
   docs/adr/ADR-001-domain-boundary.md # 도메인 경계 규칙 결정 기록
   docs/handoff/m0-handoff.md          # 이 문서
@@ -77,7 +81,7 @@ eunhyeon/
 - 모듈 공통 설정은 루트 `subprojects {}`에 둡니다. `build-logic` convention plugin은 미리 컴파일한 플러그인 안에서 버전 카탈로그를 바로 쓸 수 없어 우회 코드가 필요하므로, 모듈이 3개 이상이 되면 다시 검토합니다.
 - 루트 `plugins {}`의 플러그인은 `apply false`로 선언해 모듈이 늘어도 클래스로더를 하나로 유지합니다.
 - 린트 도구는 맡는 영역을 겹치지 않게 나눕니다. Spotless는 포맷 전부(`main`, `test`), Checkstyle은 포맷터가 못 잡는 코드 모양(`main`만, 테스트 메서드 이름의 밑줄 허용), Error Prone은 버그 패턴(`main`, `test`)입니다.
-- 의존성은 지금 쓰는 것만 둡니다(`spring-boot-starter-web`, springdoc, 테스트 스택, ArchUnit).
+- 의존성은 지금 쓰는 것만 둡니다(`spring-boot-starter-web`, springdoc, actuator, JDBC와 PostgreSQL 드라이버, Redis, spring-kafka, 테스트 스택, ArchUnit). JPA와 Flyway는 M1에서 넣습니다.
 - `eunhyeon/.gitattributes`로 `gradlew.bat`을 CRLF로 둡니다. 루트 `.gitattributes`가 `* text=auto eol=lf`라 배치 파일도 LF가 되는데, 배치 파일은 LF일 때 `goto` 라벨을 못 찾는 경우가 있습니다.
 - `gradlew`는 git 인덱스에 100755로 넣습니다. 644면 CI(리눅스)에서 `Permission denied`가 납니다.
 - `.gitignore`는 만들지 않습니다. 루트 `.gitignore`가 `.gradle/`, `build/`를 무시하고 `gradle-wrapper.jar`를 예외로 둡니다.
@@ -184,7 +188,7 @@ eunhyeon/
   5. `DomainBoundaryArchTest` 3개가 그대로 통과
   6. 변경이 `eunhyeon/` 안에만 있고 `git diff --check` 통과
 
-### 단위 7. Docker Compose 인프라 — done(커밋 전 리뷰 대기)
+### 단위 7. Docker Compose 인프라 — done `d4dbd08`
 
 - 구현 결과: 스펙대로 구현했습니다. 구현하면서 두 가지를 바꿨습니다.
   - 호스트 포트를 `POSTGRES_PORT`, `REDIS_PORT`, `KAFKA_PORT` 환경 변수로 바꿀 수 있게 했습니다(기본값은 스펙과 같음). 검증하던 기기에서 9092를 다른 Kafka가 쓰고 있었습니다. 앱이 기본값으로 그쪽에 붙으면 엉뚱한 브로커로 UP이 나오므로, 단위 8의 앱 설정도 같은 변수를 읽게 합니다.
@@ -225,7 +229,22 @@ eunhyeon/
   6. `docker compose --profile all down -v` 후 컨테이너와 볼륨이 남지 않음
   7. `./gradlew build` 그대로 통과, 변경이 `eunhyeon/` 안에만 있고 `git diff --check` 통과
 
-### 단위 8. 앱의 인프라 연결과 헬스 체크 — pending
+### 단위 8. 앱의 인프라 연결과 헬스 체크 — done(커밋 전 리뷰 대기)
+
+- 구현 결과: 스펙대로 구현했습니다. 구현하면서 바꾼 점은 아래와 같습니다.
+  - 앱 접속 정보는 Compose와 같은 환경 변수(`POSTGRES_*`, `REDIS_PORT`, `KAFKA_PORT`)를 읽고, 주소는 `127.0.0.1`로 적었습니다(단위 7과 맞춤).
+  - Kafka 헬스 체크는 `@ConditionalOnEnabledHealthIndicator("kafka")`로 켭니다. DB, Redis와 같은 `management.health.<이름>.enabled` 속성 하나로 켜고 끄기 위해서입니다. 대기 시간은 요청과 API 모두 3초, 닫을 때 1초입니다.
+  - "Docker를 끈 상태에서 테스트" 대신 인프라 포트를 아무도 쓰지 않는 포트(1)로 돌려 테스트했습니다. Docker를 끄면 다른 프로젝트 컨테이너도 멈추기 때문입니다.
+  - Kafka가 없을 때 DOWN이 되는지를 자동 테스트에 넣었습니다(`spring.kafka.bootstrap-servers=127.0.0.1:1`). 브로커 없이 확인할 수 있어서입니다.
+- 검증(2026-12-17, `KAFKA_PORT=19092`, 9092에는 다른 프로젝트의 Kafka가 떠 있음)
+  1. 통과: actuator 추가 전 `HealthEndpointTest` 2개가 `404`로 실패
+  2. 통과: `POSTGRES_PORT=1 REDIS_PORT=1 KAFKA_PORT=1 ./gradlew build` 종료 코드 0. 테스트 8개 모두 통과(헬스 2, OpenAPI 2, 경계 규칙 3, 컨텍스트 로딩 1)
+  3. 통과: profile `db`, `redis`, `kafka`, `all` 각각 `status: UP`, 구성 요소에 띄운 인프라만 있음
+  4. 통과: 컨테이너를 멈추면 그 구성 요소와 전체가 DOWN, HTTP 503. DOWN이 나오기까지 Kafka 4초, PostgreSQL 31초, Redis 60초. 9092의 다른 Kafka가 떠 있는데도 Kafka가 DOWN이 됐으므로 앱은 `KAFKA_PORT`를 따릅니다.
+  5. 통과: 응답에 주소·버전·예외 같은 상세 정보 없음(자동 테스트에서 `details` 없음 확인)
+  6. 통과: 끝난 뒤 8080 포트 비었고 이 프로젝트의 컨테이너·볼륨 0개
+  7. 통과: 해석 버전 actuator 3.5.16, spring-kafka 3.3.16, kafka-clients 3.9.2, PostgreSQL 드라이버 42.7.11, Lettuce 6.6.0, HikariCP 6.3.3(모두 Spring Boot BOM). 변경은 `eunhyeon/` 안에만 있고 `git diff --check` 통과
+- 측정: 앱 시작 9.9초(인프라 연결 전, 단독 실행). 단위 6 시점 `bootRun` 3초보다 늘었습니다.
 
 - 목표 동작: 단위 7로 띄운 인프라에 앱을 연결하고, 같은 이름의 Spring profile로 앱을 띄우면 `/actuator/health`가 UP이며 띄운 인프라가 구성 요소로 보인다.
   - 예: `docker compose --profile db up -d` 후 `SPRING_PROFILES_ACTIVE=db ./gradlew :ticketing-core:bootRun` → `status: UP`, 구성 요소에 `db`
@@ -258,11 +277,12 @@ eunhyeon/
 
 ## 6. 검증 상태
 
-2026-12-17, HEAD `5f36dcb` + 단위 6 작업 트리, 로컬(Windows, JDK 21.0.10, Git Bash) 기준입니다. 단위별 위반 주입 검증은 5절에 있습니다.
+2026-12-17, HEAD `d4dbd08` + 단위 8 작업 트리, 로컬(Windows, JDK 21.0.10, Git Bash) 기준입니다. 단위별 위반 주입 검증은 5절에 있습니다.
 
 - 통과: `cd eunhyeon && ./gradlew build --no-daemon`(빌드 폴더를 지운 뒤) → `BUILD SUCCESSFUL`, 종료 코드 0. `checkstyleMain`, `spotlessCheck` 실행, `checkstyleTest` SKIPPED
-- 통과: 테스트 결과 XML `TicketingCoreApplicationTests` tests=1, `DomainBoundaryArchTest` tests=3, `OpenApiDocsTest` tests=2, 모두 failures=0, errors=0, skipped=0
+- 통과: 테스트 결과 XML `TicketingCoreApplicationTests` tests=1, `DomainBoundaryArchTest` tests=3, `OpenApiDocsTest` tests=2, `HealthEndpointTest` tests=2, 모두 failures=0, errors=0, skipped=0
 - 통과: `bootRun` 실행 후 `/v3/api-docs`, `/swagger-ui/index.html` 200
+- 통과: Compose profile별로 띄운 뒤 같은 Spring profile로 앱을 띄워 `/actuator/health` UP, 컨테이너 정지 시 DOWN(503)
 - 통과(단위 1 시점): Spring Boot 해석 버전 3.5.16, 클래스 major version 65(Java 21), `gradlew` 100755, `gradlew.bat` CRLF, 커밋 내용만 빈 폴더에 꺼내 빌드 성공
 - 미실행: 리눅스 CI 빌드(개인 작업 5에서 확인)
 
@@ -270,9 +290,10 @@ eunhyeon/
 
 - 위험: Error Prone 경고는 빌드를 막지 않습니다(결정 B). 경고가 생기면 빌드 로그에서 직접 봐야 합니다.
 - 위험: 좌석 상태를 `organizer`가 소유하는 구조(단위 4의 제약)가 M1-2 설계와 맞지 않으면 경계 규칙을 다시 봐야 합니다.
-- 위험: `@AutoConfigureMockMvc`가 붙은 테스트와 붙지 않은 테스트는 Spring 컨텍스트를 따로 띄웁니다(지금 0.9초 추가). M1에서 Testcontainers가 붙으면 컨테이너 연결도 두 번 생기므로, 테스트 설정을 하나로 맞추거나 공통 테스트 기반 클래스를 둡니다.
-- 다음 작업: 5절 단위 7·8, 그다음 [m0.md](../../../docs/milestones/m0.md) 개인 작업 5(GitHub Actions)
+- 위험: `@AutoConfigureMockMvc`가 붙은 테스트와 붙지 않은 테스트는 Spring 컨텍스트를 따로 띄웁니다(지금 테스트 로그 기준 3개: 기본, MockMvc, Kafka profile. `OpenApiDocsTest`는 MockMvc 컨텍스트를 같이 씀). M1에서 Testcontainers가 붙으면 컨테이너 연결도 두 번 생기므로, 테스트 설정을 하나로 맞추거나 공통 테스트 기반 클래스를 둡니다.
+- 위험: 인프라가 죽었을 때 헬스 응답이 늦습니다(PostgreSQL 31초, Redis 60초). 연결 풀 대기(Hikari 30초)와 Redis 명령 대기(Lettuce 60초)의 기본값 때문입니다. 실제 요청의 대기 시간도 같이 바뀌므로, Redis와 DB를 실제로 쓰는 M1에서 값을 정합니다.
+- 다음 작업: [m0.md](../../../docs/milestones/m0.md) 개인 작업 5(GitHub Actions)
 
 ## 8. 바로 다음 채팅 작업 (pending)
 
-- 승인 대기: 5절 단위 7(Docker Compose 인프라), 단위 8(앱의 인프라 연결과 헬스 체크)
+- 단위 8 diff 리뷰와 커밋, 그다음 개인 작업 5(GitHub Actions) 스펙 작성
