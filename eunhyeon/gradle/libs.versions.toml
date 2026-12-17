@@ -7,6 +7,7 @@ checkstyle = "14.5.0"
 errorprone-plugin = "5.2.0"
 errorprone = "2.54.0"
 archunit = "1.5.1"
+springdoc = "2.8.17"
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
@@ -16,8 +17,9 @@ errorprone = { id = "net.ltgt.errorprone", version.ref = "errorprone-plugin" }
 
 [libraries]
 # 아래 Spring 라이브러리 버전은 spring-dependency-management가 Spring Boot BOM으로 정합니다.
-spring-boot-starter = { module = "org.springframework.boot:spring-boot-starter" }
+spring-boot-starter-web = { module = "org.springframework.boot:spring-boot-starter-web" }
 spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 errorprone-core = { module = "com.google.errorprone:error_prone_core", version.ref = "errorprone" }
 archunit-junit5 = { module = "com.tngtech.archunit:archunit-junit5", version.ref = "archunit" }
+springdoc-openapi-starter-webmvc-ui = { module = "org.springdoc:springdoc-openapi-starter-webmvc-ui", version.ref = "springdoc" }
