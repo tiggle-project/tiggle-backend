@@ -65,7 +65,8 @@ eunhyeon/
 
 ## 5. 작업 단위와 현재 상태
 
-- 계획 승인 상태: 승인(2026-12-17, 단위 1)
+- 계획 승인 상태: 단위 1 승인(2026-12-17). 단위 2·3 승인(2026-12-17, Error Prone은 선택지 B)
+- 갱신 이력: 2026-12-17 단위 2(공통 빌드 설정을 루트로), 단위 3(린트 도구)을 추가했습니다. 2절에서 제외했던 린트를, 도메인 코드가 생기기 전에 붙이기 위해 개인 작업 2보다 앞에 둡니다. m0.md에 없는 항목이며 사용자가 요청했습니다.
 - 사용자 확인: 구현 전에 스펙(이 문서 4~5절)을 먼저 쓰고 승인받는다. push와 PR은 내용을 먼저 보여 준 뒤에 한다.
 
 ### 단위 1. Gradle 멀티모듈 골격 — done
@@ -90,6 +91,66 @@ eunhyeon/
 6. git 인덱스에서 `gradlew` 모드 100755, `gradle-wrapper.jar`가 무시되지 않음(`git check-ignore`)
 7. 변경이 `eunhyeon/` 안에만 있음(`git status --short`), `git diff --check` 통과
 
+### 단위 2. 공통 빌드 설정을 루트로 옮기기 — done
+
+- 구현 결과: 스펙대로 구현했습니다. `subprojects` 안에서는 `java {}` 단축 문법을 쓸 수 없어 `extensions.configure<JavaPluginExtension>`로 툴체인을 설정했습니다.
+- 검증(2026-12-17): `./gradlew build` 종료 코드 0, tests=1·failures=0. 리팩터링 전후 `runtimeClasspath`·`testRuntimeClasspath` 의존성 출력이 같음(`diff`). major version 65. 모듈 파일에 공통 설정 없음.
+
+- 목표 동작: 모든 하위 모듈에 공통인 빌드 설정이 루트 `build.gradle.kts` 한 곳에 있고, `./gradlew build` 결과는 단위 1과 같다.
+- 성격: 동작을 바꾸지 않는 리팩터링. 단위 3의 린트 설정을 모든 모듈에 걸 자리를 만듭니다.
+- 변경 파일
+  - 비문서: `build.gradle.kts`(새로 만듦), `ticketing-core/build.gradle.kts`
+  - 테스트: 없음. 단위 1의 컨텍스트 로딩 테스트와 검증 항목이 그대로 통과하는 것을 근거로 삼습니다.
+- 설계
+  - 루트 `plugins {}`에 Spring Boot, dependency-management 플러그인을 `apply false`로 선언합니다. 모듈마다 플러그인을 따로 불러오면 클래스로더가 갈려 모듈이 늘 때 빌드가 느려지고 충돌할 수 있습니다.
+  - `subprojects {}`로 옮기는 것: `java` 플러그인, `group`, Java 21 툴체인, `UTF-8` 인코딩, JUnit Platform. `ticketing-core`에는 Spring Boot 플러그인과 의존성만 남깁니다.
+  - 대안(`build-logic` convention plugin)은 쓰지 않습니다. Gradle 권장 방식이지만, 미리 컴파일한 플러그인 안에서는 버전 카탈로그(`libs.`)를 바로 쓸 수 없어 우회 코드가 필요합니다. 모듈이 하나뿐인 지금은 이점보다 비용이 큽니다. 모듈이 3개 이상이 되면 다시 검토합니다.
+- 결정 의존: 없음
+- 나눈 근거: 리팩터링과 동작 변경(단위 3)을 섞지 않습니다.
+- 검증 항목
+  1. `./gradlew build` 종료 코드 0, 테스트 결과 tests=1, failures=0
+  2. 리팩터링 전후 `./gradlew :ticketing-core:dependencies --configuration runtimeClasspath` 출력이 같음
+  3. 클래스 major version 65 유지
+  4. `ticketing-core/build.gradle.kts`에 툴체인, 인코딩, `useJUnitPlatform` 설정이 남아 있지 않음
+
+### 단위 3. 린트 도구(Spotless, Checkstyle, Error Prone) — pending
+
+- 목표 동작: 포맷이 어긋나거나, 금지한 코드 모양이 있거나, 버그 패턴이 있는 코드는 `./gradlew build`에서 실패한다.
+- 변경 파일
+  - 비문서: `gradle/libs.versions.toml`, `build.gradle.kts`, `config/checkstyle/checkstyle.xml`(새로 만듦)
+  - 테스트: 없음. 대신 위반 코드를 일부러 넣어 실패하는지 보는 검증을 합니다(아래 검증 항목 2~4).
+- 버전(2026-12-17 Maven Central과 Gradle 플러그인 포털에서 최신 확인, 스크래치 프로젝트에서 Gradle 8.14.4·JDK 21로 동작 확인)
+  - Spotless 플러그인 `8.12.0`, Palantir Java Format `2.103.0`
+  - Checkstyle `14.5.0`
+  - Error Prone Gradle 플러그인 `5.2.0`, Error Prone `2.54.0`
+- 도구마다 맡는 영역을 겹치지 않게 나눕니다. 같은 문제를 두 도구가 잡으면 규칙을 바꿀 때 두 곳을 고쳐야 하고, 오류 메시지도 두 번 나옵니다.
+  - Spotless(Palantir Java Format): 들여쓰기, 줄바꿈, 줄 길이, 공백, import 정렬, 미사용 import 제거, 파일 끝 개행. `main`과 `test` 모두. 고칠 때는 `./gradlew spotlessApply`.
+  - Checkstyle: 포맷터가 못 잡는 코드 모양만 봅니다. `main`에만 적용합니다(테스트 메서드 이름에 밑줄을 쓸 수 있게).
+    - `AvoidStarImport`: `*` import 금지
+    - 이름 규칙: `PackageName`, `TypeName`, `MethodName`, `MemberName`, `ParameterName`, `LocalVariableName`, `ConstantName`
+    - `NeedBraces`: `if`, `for` 본문에 중괄호 강제
+    - `EmptyCatchBlock`: 예외를 조용히 삼키는 빈 `catch` 금지
+    - `IllegalCatch`는 넣지 않습니다. Spring 전역 예외 처리에서 `Exception`을 잡아야 할 때가 있습니다.
+    - 공백·들여쓰기·줄 길이 규칙은 넣지 않습니다(Spotless 담당).
+  - Error Prone: 컴파일할 때 버그 패턴을 검사합니다. `main`, `test` 모두 적용합니다.
+- 결정 필요(1개): Error Prone 경고를 빌드 실패로 볼지
+  - 스크래치 확인 결과, Error Prone 기본 설정에서는 `String.equals(Integer)` 같은 명백한 버그도 경고로만 나오고 빌드가 통과합니다.
+  - 선택지 A(추천): `main` 컴파일에 `-Werror`를 걸어 경고도 실패로 봅니다. `test`는 경고만 냅니다. 코드가 거의 없는 지금 걸어야 고칠 양이 적고, 꼭 필요한 예외는 `@SuppressWarnings("규칙이름")`과 이유 주석으로 남깁니다.
+  - 선택지 B: 기본값 그대로 둡니다(ERROR 등급만 실패). 경고는 빌드 로그에만 남습니다.
+  - A의 위험: `-Werror`는 javac 자체 경고에도 걸립니다. 지금은 `-Xlint`를 켜지 않아 javac 경고가 거의 없지만, 사용 중단(deprecated) API를 쓰면 실패할 수 있습니다. 그럴 때는 해당 줄만 억제하고 이유를 적습니다.
+  - A의 추가 비용: Error Prone 버전을 올리면 새 검사가 생겨 빌드가 깨질 수 있습니다. 버전을 올릴 때 경고를 정리하는 작업이 함께 따라옵니다.
+  - 사용자 결정(2026-12-17): B. 기본값을 유지하고 `-Werror`를 걸지 않습니다.
+- 결정 의존: 위 결정 1개(Error Prone 경고 처리). 결정 완료. Spotless와 Checkstyle은 결정과 무관합니다.
+- 나눈 근거: 세 도구는 모두 "검사에 걸리면 빌드가 실패한다"는 같은 동작을 만들고, 같은 파일(`build.gradle.kts`, 카탈로그)을 고치므로 한 단위로 둡니다.
+- 검증 항목
+  1. 현재 코드로 `./gradlew build` 종료 코드 0, 태스크 목록에 `spotlessCheck`, `checkstyleMain`이 실행됨
+  2. 포맷 위반(들여쓰기 2칸) 파일을 임시로 넣으면 `spotlessCheck`가 실패
+  3. `import java.util.*;`를 넣으면 `checkstyleMain`이 실패
+  4. `"a".equals(1)`을 넣으면 `compileJava`가 실패(선택지 A일 때). B면 경고가 나오고 빌드가 통과하는지 확인
+  5. 테스트 메서드 이름에 밑줄(`context_loads`)을 써도 통과(Checkstyle이 `test`에 안 걸림)
+  6. 2~5의 임시 코드를 지운 뒤 `git status --short`가 깨끗하고 `./gradlew build`가 다시 통과
+  7. 변경이 `eunhyeon/` 안에만 있고 `git diff --check` 통과
+
 ## 6. 검증 상태
 
 2026-12-17, 로컬(Windows, JDK 21.0.10, Git Bash) 기준입니다.
@@ -106,8 +167,8 @@ eunhyeon/
 
 ## 7. 남은 위험과 다음 작업
 
-- 다음 작업: [m0.md](../../../docs/milestones/m0.md) 개인 작업 2(도메인 패키지와 경계 규칙)
+- 다음 작업: 5절 단위 2·3, 그다음 [m0.md](../../../docs/milestones/m0.md) 개인 작업 2(도메인 패키지와 경계 규칙)
 
 ## 8. 바로 다음 채팅 작업 (pending)
 
-- 개인 작업 2(도메인 패키지와 경계 규칙)의 스펙을 이 문서 5절에 단위로 추가하고 승인받기. 구현은 승인 후.
+- 승인 대기: 5절 단위 2, 단위 3(단위 3은 Error Prone 경고 처리 결정 포함)
