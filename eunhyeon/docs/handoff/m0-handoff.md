@@ -17,8 +17,8 @@
 - Issue: 없음(2026-12-17 `gh issue list` 결과 0건, 실제 확인)
 - 브랜치: `feat/eunhyeon-m0`, 작업 위치 `C:\tiggle`
 - 시작 HEAD: `69bebee`
-- 기록 시점 HEAD: `5f36dcb`(핸드오프 최신화). 이 문서를 고친 커밋은 이 값보다 하나 뒤입니다. 원격에 push하지 않음, PR 없음(로컬 판단)
-- 단위별 커밋: 단위 1 `e07a543`, 단위 2 `fb5a02d`, 단위 3 `c9cd9df`, 단위 4 `d346503`, 핸드오프 정리 `3db1ebf`, 단위 5 `ee10a50`, 핸드오프 최신화 `5f36dcb`
+- 기록 시점 HEAD: `8627265`(단위 6). 이 문서를 고친 커밋은 이 값보다 하나 뒤입니다. 원격에 push하지 않음, PR 없음(로컬 판단)
+- 단위별 커밋: 단위 1 `e07a543`, 단위 2 `fb5a02d`, 단위 3 `c9cd9df`, 단위 4 `d346503`, 핸드오프 정리 `3db1ebf`, 단위 5 `ee10a50`, 핸드오프 최신화 `5f36dcb`, 단위 6 `8627265`
 
 ## 2. 목표와 범위
 
@@ -34,6 +34,7 @@ Tiggle은 이후 `mock-pg`(M3), `notification-service`(M7), `settlement-batch`(M
 
 - 입력: `eunhyeon/` 폴더에서 `./gradlew build` 실행
 - 출력: 종료 코드 0. `ticketing-core` 컴파일, 린트(Spotless, Checkstyle, Error Prone), 테스트(컨텍스트 로딩 1개, 경계 규칙 3개, OpenAPI 문서 2개), bootJar 생성
+- 인프라 계약: `docker compose --profile <db|redis|kafka|all> up -d`로 띄웁니다. 포트는 `127.0.0.1`의 5432, 6379, 9092이고 `POSTGRES_PORT`, `REDIS_PORT`, `KAFKA_PORT` 환경 변수로 바꿉니다. 앱 설정(단위 8)도 같은 변수를 읽습니다.
 - 실행 계약: `./gradlew :ticketing-core:bootRun`으로 띄우면 8080 포트에서 `/v3/api-docs`(OpenAPI JSON)와 `/swagger-ui/index.html`(Swagger UI)이 열립니다.
 - 실패 계약: 포맷 위반, Checkstyle 규칙 위반(`main`), 도메인 경계 위반이 있으면 빌드가 실패합니다. Error Prone 경고는 빌드를 막지 않습니다(결정 B).
 - 버전 계약(모두 `gradle/libs.versions.toml`에만 적음, 2026-12-17 Maven Central·Gradle 플러그인 포털 기준 최신 확인)
@@ -42,6 +43,7 @@ Tiggle은 이후 `mock-pg`(M3), `notification-service`(M7), `settlement-batch`(M
   - Spotless `8.12.0`, Palantir Java Format `2.103.0`, Checkstyle `14.5.0`, Error Prone 플러그인 `5.2.0`, Error Prone `2.54.0`
   - ArchUnit `1.5.1`
   - springdoc-openapi `2.8.17`
+  - 인프라 이미지(`compose.yaml`에 적음): `postgres:17-alpine`(팀 결정 전 임시), `redis:7.4-alpine`, `apache/kafka:3.9.2`
 - 패키지: `com.tiggle.core`, 도메인은 `com.tiggle.core.{auth, organizer, reservation, payment, coupon, audit}`
 - 경계 규칙: "도메인 밖의 클래스는 그 도메인의 `api` 패키지만 참조하고, `api` 패키지는 자기 도메인 내부를 드러내지 않으며, 도메인 사이에 순환 참조가 없다." `main` 코드에만 적용합니다.
 - 비밀값: 없음
@@ -56,6 +58,7 @@ eunhyeon/
   settings.gradle.kts                 # 이름, 저장소(FAIL_ON_PROJECT_REPOS), include("ticketing-core")
   build.gradle.kts                    # subprojects 공통: 툴체인, 인코딩, JUnit, 린트
   config/checkstyle/checkstyle.xml    # 포맷과 겹치지 않는 규칙 10개
+  compose.yaml                        # 로컬 인프라(PostgreSQL, Redis, Kafka), profile로 골라 띄움
   ticketing-core/build.gradle.kts     # Spring Boot 플러그인과 의존성만
   ticketing-core/src/main/java/com/tiggle/core/
     TicketingCoreApplication.java
@@ -81,12 +84,13 @@ eunhyeon/
 
 ## 5. 작업 단위와 현재 상태
 
-- 계획 승인 상태: 단위 1 승인(2026-12-17). 단위 2·3 승인(2026-12-17, Error Prone은 선택지 B). 단위 4·5 승인(2026-12-17, 공개 창구와 순환 금지). 단위 6 승인(2026-12-17)
+- 계획 승인 상태: 단위 1 승인(2026-12-17). 단위 2·3 승인(2026-12-17, Error Prone은 선택지 B). 단위 4·5 승인(2026-12-17, 공개 창구와 순환 금지). 단위 6 승인(2026-12-17). 단위 7·8 승인(2026-12-17, 앱은 Compose 밖에서 `bootRun`)
 - 갱신 이력
   - 2026-12-17: 단위 2(공통 빌드 설정을 루트로), 단위 3(린트 도구)을 추가했습니다. 도메인 코드가 생기기 전에 린트를 붙이기 위해 개인 작업 2보다 앞에 둡니다.
   - 2026-12-17: 단위 4(도메인 패키지와 경계 규칙), 단위 5(경계 규칙 ADR)를 추가했습니다.
   - 2026-12-17: 리뷰 지적을 받아 1·2·4절을 현재 상태로 고치고, 완료 단위를 압축했습니다(문서만 변경).
   - 2026-12-17: 단위 6(springdoc-openapi 연결)을 추가했습니다(m0.md 개인 작업 3).
+  - 2026-12-17: 단위 7(Docker Compose 인프라), 단위 8(앱의 인프라 연결과 헬스 체크)을 추가했습니다(m0.md 개인 작업 4).
 - 사용자 확인
   - 구현 전에 스펙(이 문서 4~5절)을 먼저 쓰고 승인받습니다.
   - 단위 하나를 구현하면 커밋 전에 diff를 보여 주고, 리뷰 후 허락받아 커밋합니다.
@@ -142,7 +146,7 @@ eunhyeon/
 - 나눈 근거: 문서만 바꾸는 변경은 동작 변경과 섞지 않습니다.
 - 검증 항목: ADR의 규칙 문장과 단위 4 테스트의 규칙 1~3이 일치하는지 대조, 링크가 실제 파일을 가리키는지 확인
 
-### 단위 6. springdoc-openapi 연결 — done(커밋 전 리뷰 대기)
+### 단위 6. springdoc-openapi 연결 — done `8627265`
 
 - 구현 결과: 스펙대로 구현했습니다. 카탈로그에서 `spring-boot-starter`를 `spring-boot-starter-web`으로 바꾸고, springdoc 항목은 버전을 직접 적는 항목들 아래에 두었습니다(BOM 주석 아래에 두면 주석과 맞지 않음).
 - 검증(2026-12-17)
@@ -180,6 +184,78 @@ eunhyeon/
   5. `DomainBoundaryArchTest` 3개가 그대로 통과
   6. 변경이 `eunhyeon/` 안에만 있고 `git diff --check` 통과
 
+### 단위 7. Docker Compose 인프라 — done(커밋 전 리뷰 대기)
+
+- 구현 결과: 스펙대로 구현했습니다. 구현하면서 두 가지를 바꿨습니다.
+  - 호스트 포트를 `POSTGRES_PORT`, `REDIS_PORT`, `KAFKA_PORT` 환경 변수로 바꿀 수 있게 했습니다(기본값은 스펙과 같음). 검증하던 기기에서 9092를 다른 Kafka가 쓰고 있었습니다. 앱이 기본값으로 그쪽에 붙으면 엉뚱한 브로커로 UP이 나오므로, 단위 8의 앱 설정도 같은 변수를 읽게 합니다.
+  - Kafka가 호스트에 알려 주는 주소를 `localhost` 대신 `127.0.0.1`로 적었습니다. 포트를 IPv4에만 열었으므로 주소도 맞춥니다.
+- 검증(2026-12-17, Docker 29.8.1, Compose v5.5.1, `KAFKA_PORT=19092`)
+  1. 통과: `docker compose config --quiet`, profile 없이 서비스 목록 빈 값
+  2. 통과: `db`, `redis`, `kafka` 각각 그 서비스 하나만 healthy
+  3. 통과: `all`로 세 개 모두 healthy
+  4. 통과: PostgreSQL `17.12`, Redis `PONG`, Kafka 토픽 생성·목록 확인·삭제. 호스트 `127.0.0.1:19092` 접속 가능. 호스트 앱의 실제 Kafka 연결은 단위 8에서 확인
+  5. 통과: 포트 `127.0.0.1:5432`, `127.0.0.1:6379`, `127.0.0.1:19092`
+  6. 통과: `down -v` 후 이 프로젝트의 컨테이너·볼륨 0개, 다른 프로젝트 컨테이너는 그대로
+  7. 통과: 아래 빌드 확인 참고
+
+- 목표 동작: `eunhyeon/`에서 `docker compose --profile <이름> up -d`로 PostgreSQL, Redis, Kafka 중 필요한 것만 띄우고, 각 컨테이너가 healthy가 된다.
+- 근거: m0.md 개인 작업 4. 이 단위는 인프라만 다루고, 앱 연결과 `/actuator/health` 확인은 단위 8에서 합니다.
+- 버전
+  - PostgreSQL `postgres:17-alpine`: 공용 작업 6(메이저 버전 결정)이 아직 끝나지 않아, 먼저 머지된 PR(#1)이 쓴 17을 따릅니다. 팀 결정이 다르면 이 줄만 바꿉니다. PR 본문에도 적습니다.
+  - Redis `redis:7.4-alpine`: 저장소 README의 Redis 7
+  - Kafka `apache/kafka:3.9.2`: README의 Kafka 3.9(KRaft). Spring Boot 3.5.16이 관리하는 `kafka-clients`도 3.9.2라 클라이언트와 브로커 버전을 맞춥니다.
+- 설계
+  - 파일은 `eunhyeon/compose.yaml` 하나입니다(Compose v2 기본 파일 이름).
+  - profile: `db`, `redis`, `kafka`, 그리고 셋을 한 번에 띄우는 `all`. 모든 서비스에 profile을 붙여서 profile 없이 `up`하면 아무것도 뜨지 않습니다.
+  - healthcheck: PostgreSQL `pg_isready`, Redis `redis-cli ping`, Kafka `kafka-broker-api-versions.sh`
+  - 포트는 기본값(5432, 6379, 9092)을 쓰고 `localhost`에만 엽니다(`127.0.0.1:` 바인딩). 같은 네트워크의 다른 기기에서 접속하지 못하게 하기 위해서입니다.
+  - DB 계정은 로컬 전용 기본값을 두고 환경 변수로 바꿀 수 있게 합니다(`${POSTGRES_PASSWORD:-tiggle}` 형식). `.env` 파일은 만들지 않습니다.
+  - PostgreSQL 데이터는 이름 있는 볼륨에 둡니다. `down -v`로 지웁니다.
+  - Kafka는 KRaft 단일 노드(broker와 controller 겸용)이고, 호스트에서 `localhost:9092`로 접속합니다.
+- 변경 파일: `compose.yaml`(새로 만듦)
+- 테스트: 자동 테스트는 추가하지 않습니다. Compose 파일은 Gradle 빌드가 읽지 않으므로 아래 검증 항목을 명령으로 확인합니다.
+- 결정 의존: 공용 작업 6(PostgreSQL 버전). 위 버전 항목처럼 임시로 17을 씁니다.
+- 나눈 근거: 인프라만으로 검증이 끝나고(컨테이너 healthy), 앱 설정이 바뀌지 않아 기존 빌드에 영향이 없습니다. 실패하면 원인이 Compose인지 앱인지 갈라 볼 수 있습니다.
+- 검증 항목
+  1. `docker compose config --quiet` 통과, profile 없이 `docker compose config --services`가 빈 목록
+  2. `--profile db`, `--profile redis`, `--profile kafka` 각각 띄웠을 때 그 서비스 하나만 뜨고 healthy(`docker compose ps`)
+  3. `--profile all`로 세 개가 모두 healthy
+  4. 접속 확인: `psql`로 `select version()` 결과가 17.x, `redis-cli ping` → `PONG`, Kafka에 토픽 하나를 만들고 목록에서 확인한 뒤 지움
+  5. 포트가 `127.0.0.1`에만 열림(`docker compose ps`의 포트 열)
+  6. `docker compose --profile all down -v` 후 컨테이너와 볼륨이 남지 않음
+  7. `./gradlew build` 그대로 통과, 변경이 `eunhyeon/` 안에만 있고 `git diff --check` 통과
+
+### 단위 8. 앱의 인프라 연결과 헬스 체크 — pending
+
+- 목표 동작: 단위 7로 띄운 인프라에 앱을 연결하고, 같은 이름의 Spring profile로 앱을 띄우면 `/actuator/health`가 UP이며 띄운 인프라가 구성 요소로 보인다.
+  - 예: `docker compose --profile db up -d` 후 `SPRING_PROFILES_ACTIVE=db ./gradlew :ticketing-core:bootRun` → `status: UP`, 구성 요소에 `db`
+- 근거: m0.md 개인 작업 4의 확인 방법("profile별로 띄운 뒤 앱의 헬스 체크(`/actuator/health`)가 UP인지 확인").
+- 설계
+  - 의존성: `spring-boot-starter-actuator`, `spring-boot-starter-jdbc`와 PostgreSQL 드라이버, `spring-boot-starter-data-redis`, `spring-kafka`. 모두 Spring Boot BOM이 버전을 정합니다. JPA와 Flyway는 테이블이 생기는 M1에서 넣습니다.
+  - 연결 정보는 `application.yml`에 로컬 기본값으로 두고 환경 변수로 바꿀 수 있게 합니다.
+  - Spring profile 이름을 Compose profile과 같게 둡니다(`db`, `redis`, `kafka`, 그리고 셋을 묶은 그룹 `all`). 기본 상태에서는 인프라 헬스 체크를 꺼 두고, 해당 profile을 켜면 그 인프라의 헬스 체크를 켭니다. 띄우지 않은 인프라 때문에 전체 상태가 DOWN이 되는 것을 막기 위해서입니다.
+  - Spring Boot에는 Kafka 헬스 체크가 없습니다. 그래서 `kafka` profile에서만 켜지는 헬스 체크 클래스 하나를 직접 만듭니다. 브로커에 클러스터 정보를 묻고, 정해진 시간(3초) 안에 답이 없으면 DOWN입니다. 위치는 `com.tiggle.core.config`입니다(도메인 밖, ADR-001의 규칙 1을 지킴).
+  - 응답에는 구성 요소 이름과 상태만 보이고 상세 정보(주소, 버전)는 숨깁니다(`show-components: always`, `show-details: never`).
+- 변경 파일
+  - 비문서: `gradle/libs.versions.toml`, `ticketing-core/build.gradle.kts`, `ticketing-core/src/main/resources/application.yml`(새로 만듦), `ticketing-core/src/main/java/com/tiggle/core/config/KafkaHealthIndicator.java`(새로 만듦)
+  - 테스트: `ticketing-core/src/test/java/com/tiggle/core/HealthEndpointTest.java`(새로 만듦)
+- 테스트: 인프라 없이 도는 테스트만 추가합니다. Docker가 필요한 연결 테스트(Testcontainers)는 개인 작업 6의 스파이크 후보이므로 이 단위에 넣지 않습니다.
+  - 기본 상태(profile 없음)에서 `/actuator/health`가 200, `status`가 UP, 구성 요소에 `db`, `redis`, `kafka`가 없음
+  - 기존 테스트(컨텍스트 로딩, OpenAPI 문서, 경계 규칙)가 인프라 없이 그대로 통과. 앱이 시작할 때 DB나 Redis에 바로 접속하지 않는다는 것을 보여 줍니다.
+- 결정 의존: 단위 7
+- 나눈 근거: 앱 의존성과 설정, 헬스 체크는 서로 없으면 확인할 수 없어 한 단위로 둡니다. Compose(단위 7)와는 나눕니다.
+- 앞으로의 영향
+  - M1에서 JPA·Flyway를 넣으면 앱이 시작할 때 DB에 접속하므로, 그때부터는 테스트에 Testcontainers가 필요합니다.
+  - M1-1에서 Spring Security를 넣으면 `/actuator/health`도 허용 경로에 넣어야 합니다. 이 단위의 테스트가 그것을 알려 줍니다.
+- 검증 항목
+  1. 수정 전 실패: 새 테스트를 먼저 만들고 의존성 없이 돌려 404로 실패
+  2. `./gradlew build` 종료 코드 0, 테스트 결과 XML에서 전체 통과. Docker를 끈 상태에서 돌려 인프라 없이 통과하는지 확인
+  3. profile별 실제 확인: `db`, `redis`, `kafka`, `all` 각각 Compose로 띄우고 같은 profile로 앱을 띄워 `curl /actuator/health` → `UP`, 구성 요소에 띄운 인프라만 있음
+  4. 실패 확인: `kafka` profile로 앱을 띄운 상태에서 Kafka 컨테이너만 멈추면 `kafka`가 DOWN, 전체가 DOWN(503). DB도 같은 방법으로 확인
+  5. 응답에 주소·버전 같은 상세 정보가 없음
+  6. 끝난 뒤 8080 포트와 컨테이너, 볼륨이 남지 않음
+  7. `DomainBoundaryArchTest` 통과, 해석 버전(`dependencyInsight`)이 Spring Boot BOM 값, 변경이 `eunhyeon/` 안에만 있고 `git diff --check` 통과
+
 ## 6. 검증 상태
 
 2026-12-17, HEAD `5f36dcb` + 단위 6 작업 트리, 로컬(Windows, JDK 21.0.10, Git Bash) 기준입니다. 단위별 위반 주입 검증은 5절에 있습니다.
@@ -195,8 +271,8 @@ eunhyeon/
 - 위험: Error Prone 경고는 빌드를 막지 않습니다(결정 B). 경고가 생기면 빌드 로그에서 직접 봐야 합니다.
 - 위험: 좌석 상태를 `organizer`가 소유하는 구조(단위 4의 제약)가 M1-2 설계와 맞지 않으면 경계 규칙을 다시 봐야 합니다.
 - 위험: `@AutoConfigureMockMvc`가 붙은 테스트와 붙지 않은 테스트는 Spring 컨텍스트를 따로 띄웁니다(지금 0.9초 추가). M1에서 Testcontainers가 붙으면 컨테이너 연결도 두 번 생기므로, 테스트 설정을 하나로 맞추거나 공통 테스트 기반 클래스를 둡니다.
-- 다음 작업: [m0.md](../../../docs/milestones/m0.md) 개인 작업 4(Docker Compose 구성)
+- 다음 작업: 5절 단위 7·8, 그다음 [m0.md](../../../docs/milestones/m0.md) 개인 작업 5(GitHub Actions)
 
 ## 8. 바로 다음 채팅 작업 (pending)
 
-- 단위 6 diff 리뷰와 커밋, 그다음 개인 작업 4(Docker Compose 구성) 스펙 작성
+- 승인 대기: 5절 단위 7(Docker Compose 인프라), 단위 8(앱의 인프라 연결과 헬스 체크)
