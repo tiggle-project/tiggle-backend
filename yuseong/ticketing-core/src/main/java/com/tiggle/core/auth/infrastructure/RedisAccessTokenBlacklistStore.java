@@ -26,7 +26,7 @@ public class RedisAccessTokenBlacklistStore implements AccessTokenBlacklistStore
         if (jti == null || jti.isBlank()) {
             throw new IllegalArgumentException("jti must not be blank");
         }
-        // 이미 만료된 Access Token은 Redis에 불필요하게 적재하지 않고 무시합니다.
+        // 이미 만료된 Access Token으로 인한 불필요한 Redis 적재를 방지하기 위해 블랙리스트 등록을 생략합니다.
         if (remainingTtl == null || remainingTtl.isZero() || remainingTtl.isNegative()) {
             return;
         }

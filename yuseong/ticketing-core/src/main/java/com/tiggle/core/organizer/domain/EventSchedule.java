@@ -66,7 +66,7 @@ public class EventSchedule extends BaseTimeEntity {
     }
 
     public void close() {
-        // 스케줄러 지연으로 오픈과 마감 시각이 모두 지난 SCHEDULED 회차는 곧바로 CLOSED로 전환할 수 있습니다.
+        // 스케줄러 지연으로 오픈과 마감 시각이 모두 지난 회차를 정상 마감하기 위해 SCHEDULED 상태에서 곧바로 CLOSED로 전환하는 것을 허용합니다.
         if (this.status == ScheduleStatus.CLOSED) {
             throw new BusinessException(OrganizerErrorCode.INVALID_SCHEDULE_STATUS_TRANSITION);
         }
