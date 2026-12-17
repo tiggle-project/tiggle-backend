@@ -21,3 +21,5 @@ tiggle:
       secure: false
   oauth2:
     redirect-uri: http://localhost:3000/oauth2/callback
+  storage:
+    public-base-url: https://cdn.tiggle.test

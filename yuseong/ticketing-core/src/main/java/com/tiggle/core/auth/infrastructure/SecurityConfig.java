@@ -23,6 +23,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 public class SecurityConfig {
 
     static final String TOKEN_REFRESH_PATH = "/api/v1/auth/token/refresh";
+    static final String PUBLIC_EVENTS_PATH = "/api/v1/events/**";
     static final List<String> PUBLIC_ENDPOINTS = List.of(
             "/actuator/health",
             "/actuator/health/**",
@@ -65,6 +66,8 @@ public class SecurityConfig {
                         .requestMatchers(PUBLIC_ENDPOINTS.toArray(String[]::new))
                         .permitAll()
                         .requestMatchers(HttpMethod.POST, TOKEN_REFRESH_PATH)
+                        .permitAll()
+                        .requestMatchers(HttpMethod.GET, PUBLIC_EVENTS_PATH)
                         .permitAll()
                         .requestMatchers("/api/v1/admin/**")
                         .hasRole(Role.ADMIN.name())

@@ -1,0 +1,162 @@
+package com.tiggle.core.organizer.application;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+
+import com.tiggle.core.common.error.BusinessException;
+import com.tiggle.core.organizer.domain.Event;
+import com.tiggle.core.organizer.domain.EventCategory;
+import com.tiggle.core.organizer.domain.EventImage;
+import com.tiggle.core.organizer.domain.EventImageRepository;
+import com.tiggle.core.organizer.domain.EventRepository;
+import com.tiggle.core.organizer.domain.EventSchedule;
+import com.tiggle.core.organizer.domain.EventScheduleRepository;
+import com.tiggle.core.organizer.domain.OrganizerErrorCode;
+import com.tiggle.core.organizer.domain.SeatGrade;
+import com.tiggle.core.organizer.domain.SeatGradeRepository;
+import com.tiggle.core.organizer.domain.SeatRepository;
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.test.util.ReflectionTestUtils;
+
+@ExtendWith(MockitoExtension.class)
+class EventQueryServiceTest {
+
+    private static final Long ORGANIZER_ID = 10L;
+    private static final Instant BASE_NOW = Instant.parse("2026-12-15T00:00:00Z");
+
+    @Mock
+    private EventRepository eventRepository;
+
+    @Mock
+    private EventScheduleRepository eventScheduleRepository;
+
+    @Mock
+    private SeatGradeRepository seatGradeRepository;
+
+    @Mock
+    private SeatRepository seatRepository;
+
+    @Mock
+    private EventImageRepository eventImageRepository;
+
+    @Mock
+    private EventImageUrlResolver eventImageUrlResolver;
+
+    @InjectMocks
+    private EventQueryService eventQueryService;
+
+    @Test
+    @DisplayName("공개 행사 상세 조회 시 이미지 URL, 회차, 등급별 좌석 수와 총 좌석 수를 조립한다")
+    void getsEventDetailWithImagesSchedulesAndSeatGradeCounts() {
+        Event event = createEvent(1L, "티글 페스티벌");
+        EventImage image = EventImage.builder()
+                .eventId(1L)
+                .objectKey("events/1/poster.jpg")
+                .contentType("image/jpeg")
+                .fileSize(1024L)
+                .currentImageCount(0L)
+                .build();
+        ReflectionTestUtils.setField(image, "id", 11L);
+
+        EventSchedule schedule = createSchedule(100L, 1L, BASE_NOW.plusSeconds(86400 * 10));
+        SeatGrade vip =
+                SeatGrade.builder().scheduleId(100L).name("VIP").price(150000).build();
+        ReflectionTestUtils.setField(vip, "id", 201L);
+        SeatGrade rGrade =
+                SeatGrade.builder().scheduleId(100L).name("R").price(110000).build();
+        ReflectionTestUtils.setField(rGrade, "id", 202L);
+
+        given(eventRepository.findById(1L)).willReturn(Optional.of(event));
+        given(eventImageRepository.findByEventIdOrderByIdAsc(1L)).willReturn(List.of(image));
+        given(eventImageUrlResolver.resolve("events/1/poster.jpg"))
+                .willReturn("https://cdn.tiggle.test/events/1/poster.jpg");
+        given(eventScheduleRepository.findByEventIdOrderByPerformanceAtAsc(1L)).willReturn(List.of(schedule));
+        given(seatGradeRepository.findByScheduleIdInOrderByIdAsc(List.of(100L))).willReturn(List.of(vip, rGrade));
+        given(seatRepository.countByScheduleIdsAndSeatGrade(List.of(100L)))
+                .willReturn(List.of(new StubSeatGradeSeatCount(100L, 201L, 30L)));
+
+        EventDetail detail = eventQueryService.getEventDetail(1L);
+
+        assertThat(detail.id()).isEqualTo(1L);
+        assertThat(detail.title()).isEqualTo("티글 페스티벌");
+        assertThat(detail.images())
+                .containsExactly(new EventDetail.EventImageDetail(11L, "https://cdn.tiggle.test/events/1/poster.jpg"));
+        assertThat(detail.schedules()).hasSize(1);
+
+        EventDetail.ScheduleDetail scheduleDetail = detail.schedules().get(0);
+        assertThat(scheduleDetail.totalSeatCount()).isEqualTo(30L);
+        assertThat(scheduleDetail.grades())
+                .containsExactly(
+                        new EventDetail.SeatGradeDetail(201L, "VIP", 150000, 30L),
+                        new EventDetail.SeatGradeDetail(202L, "R", 110000, 0L));
+    }
+
+    @Test
+    @DisplayName("공개 행사 상세 조회 시 회차가 없으면 등급과 좌석 집계 쿼리를 호출하지 않는다")
+    void skipsSeatGradeAndSeatCountLookupsWhenDetailHasNoSchedules() {
+        Event event = createEvent(1L, "회차 없는 행사");
+        given(eventRepository.findById(1L)).willReturn(Optional.of(event));
+        given(eventImageRepository.findByEventIdOrderByIdAsc(1L)).willReturn(List.of());
+        given(eventScheduleRepository.findByEventIdOrderByPerformanceAtAsc(1L)).willReturn(List.of());
+
+        EventDetail detail = eventQueryService.getEventDetail(1L);
+
+        assertThat(detail.images()).isEmpty();
+        assertThat(detail.schedules()).isEmpty();
+        verifyNoInteractions(seatGradeRepository, seatRepository);
+        verify(eventImageRepository).findByEventIdOrderByIdAsc(1L);
+    }
+
+    @Test
+    @DisplayName("존재하지 않는 행사 상세 조회 시 EVENT_NOT_FOUND 예외를 던진다")
+    void throwsEventNotFoundWhenEventDoesNotExist() {
+        given(eventRepository.findById(999L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> eventQueryService.getEventDetail(999L))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(OrganizerErrorCode.EVENT_NOT_FOUND);
+
+        verifyNoInteractions(eventImageRepository, eventScheduleRepository, seatGradeRepository, seatRepository);
+    }
+
+    private Event createEvent(Long id, String title) {
+        Event event = Event.builder()
+                .organizerId(ORGANIZER_ID)
+                .title(title)
+                .description(title + " 설명")
+                .venue("올림픽홀")
+                .category(EventCategory.CONCERT)
+                .build();
+        ReflectionTestUtils.setField(event, "id", id);
+        ReflectionTestUtils.setField(event, "createdAt", BASE_NOW);
+        ReflectionTestUtils.setField(event, "updatedAt", BASE_NOW);
+        return event;
+    }
+
+    private EventSchedule createSchedule(Long id, Long eventId, Instant performanceAt) {
+        EventSchedule schedule = EventSchedule.builder()
+                .eventId(eventId)
+                .performanceAt(performanceAt)
+                .salesOpenAt(BASE_NOW.plusSeconds(3600))
+                .salesCloseAt(performanceAt.minusSeconds(3600))
+                .now(BASE_NOW)
+                .build();
+        ReflectionTestUtils.setField(schedule, "id", id);
+        return schedule;
+    }
+
+    private record StubSeatGradeSeatCount(Long getScheduleId, Long getSeatGradeId, long getSeatCount)
+            implements SeatRepository.SeatGradeSeatCount {}
+}

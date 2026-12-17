@@ -25,7 +25,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
-class OrganizerEventServiceTest {
+class OrganizerEventCommandServiceTest {
 
     private static final Long ORGANIZER_ID = 10L;
     private static final Long OTHER_ORGANIZER_ID = 20L;
@@ -38,7 +38,7 @@ class OrganizerEventServiceTest {
     private EventScheduleRepository eventScheduleRepository;
 
     @InjectMocks
-    private OrganizerEventService organizerEventService;
+    private OrganizerEventCommandService organizerEventCommandService;
 
     @Test
     @DisplayName("유효한 입력으로 행사를 등록하면 저장된 행사를 반환한다")
@@ -49,7 +49,7 @@ class OrganizerEventServiceTest {
             return event;
         });
 
-        Event created = organizerEventService.createEvent(
+        Event created = organizerEventCommandService.createEvent(
                 ORGANIZER_ID, new CreateEventCommand("티글 콘서트", "연말 단독 콘서트입니다.", "올림픽홀", EventCategory.CONCERT));
 
         assertThat(created.getId()).isEqualTo(EVENT_ID);
@@ -66,7 +66,7 @@ class OrganizerEventServiceTest {
     void rejectsEmptyUpdateWithoutRepositoryLookup() {
         UpdateEventCommand emptyCommand = new UpdateEventCommand(null, null, null, null);
 
-        assertThatThrownBy(() -> organizerEventService.updateEvent(ORGANIZER_ID, EVENT_ID, emptyCommand))
+        assertThatThrownBy(() -> organizerEventCommandService.updateEvent(ORGANIZER_ID, EVENT_ID, emptyCommand))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_EVENT_INPUT);
@@ -80,7 +80,7 @@ class OrganizerEventServiceTest {
         given(eventRepository.findById(EVENT_ID)).willReturn(Optional.empty());
         UpdateEventCommand command = new UpdateEventCommand("수정 제목", null, null, null);
 
-        assertThatThrownBy(() -> organizerEventService.updateEvent(ORGANIZER_ID, EVENT_ID, command))
+        assertThatThrownBy(() -> organizerEventCommandService.updateEvent(ORGANIZER_ID, EVENT_ID, command))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.EVENT_NOT_FOUND);
@@ -95,7 +95,7 @@ class OrganizerEventServiceTest {
         given(eventRepository.findById(EVENT_ID)).willReturn(Optional.of(event));
         UpdateEventCommand command = new UpdateEventCommand("수정 제목", null, null, null);
 
-        assertThatThrownBy(() -> organizerEventService.updateEvent(OTHER_ORGANIZER_ID, EVENT_ID, command))
+        assertThatThrownBy(() -> organizerEventCommandService.updateEvent(OTHER_ORGANIZER_ID, EVENT_ID, command))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.EVENT_FORBIDDEN);
@@ -113,7 +113,7 @@ class OrganizerEventServiceTest {
                 .willReturn(true);
         UpdateEventCommand command = new UpdateEventCommand("수정 제목", null, null, null);
 
-        assertThatThrownBy(() -> organizerEventService.updateEvent(ORGANIZER_ID, EVENT_ID, command))
+        assertThatThrownBy(() -> organizerEventCommandService.updateEvent(ORGANIZER_ID, EVENT_ID, command))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.EVENT_NOT_MODIFIABLE);
@@ -130,7 +130,7 @@ class OrganizerEventServiceTest {
                         EVENT_ID, List.of(ScheduleStatus.OPEN, ScheduleStatus.CLOSED)))
                 .willReturn(false);
 
-        Event updated = organizerEventService.updateEvent(
+        Event updated = organizerEventCommandService.updateEvent(
                 ORGANIZER_ID, EVENT_ID, new UpdateEventCommand("변경된 제목", null, "변경된 장소", null));
 
         assertThat(updated.getTitle()).isEqualTo("변경된 제목");

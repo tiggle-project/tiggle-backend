@@ -5,7 +5,9 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 public interface EventImageRepository extends JpaRepository<EventImage, Long> {
 
+    /** 공개 행사 상세 화면에 이미지를 노출하기 위해 행사에 연결된 이미지를 등록 순서(id 오름차순)로 조회합니다. */
     List<EventImage> findByEventIdOrderByIdAsc(Long eventId);
 
+    /** 행사 이미지 업로드 시 행사당 최대 등록 개수 제한(5장)을 검증하기 위해 현재 이미지 수를 집계합니다. */
     long countByEventId(Long eventId);
 }

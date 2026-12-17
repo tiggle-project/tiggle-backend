@@ -1,4 +1,4 @@
-package com.tiggle.core.common.dto;
+package com.tiggle.core.common.util;
 
 import com.tiggle.core.common.error.BusinessException;
 import com.tiggle.core.common.error.CommonErrorCode;

@@ -13,12 +13,12 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 주최자의 행사 등록과 수정을 처리하는 애플리케이션 서비스입니다. */
+/** 주최자의 행사 등록과 수정 명령을 처리하는 애플리케이션 서비스입니다. */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
-public class OrganizerEventService {
+public class OrganizerEventCommandService {
 
     private static final List<ScheduleStatus> NON_MODIFIABLE_STATUSES =
             List.of(ScheduleStatus.OPEN, ScheduleStatus.CLOSED);

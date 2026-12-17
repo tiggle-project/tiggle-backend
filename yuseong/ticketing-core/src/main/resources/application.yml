@@ -56,3 +56,5 @@ tiggle:
     oauth2-request-ttl: ${TIGGLE_AUTH_OAUTH2_REQUEST_TTL:5m}
   oauth2:
     redirect-uri: ${TIGGLE_OAUTH2_REDIRECT_URI}
+  storage:
+    public-base-url: ${TIGGLE_STORAGE_PUBLIC_BASE_URL:http://localhost:4566/tiggle-events}
