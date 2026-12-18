@@ -16,6 +16,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: yonghwan-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
     name: Build and test
@@ -35,6 +39,9 @@ jobs:
           distribution: temurin
           java-version: '21'
 
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+
       - name: Build and test
         run: bash ./gradlew build --no-daemon --stacktrace
 
@@ -43,5 +50,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: yonghwan-test-reports
-          path: yonghwan/ticketing-core/build/reports/tests/
+          path: yonghwan/**/build/reports/tests/
           if-no-files-found: ignore
