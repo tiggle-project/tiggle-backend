@@ -7,8 +7,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.actuate.health.HealthComponent;
+import org.springframework.boot.actuate.health.HealthEndpoint;
+import org.springframework.boot.actuate.health.Status;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
@@ -31,9 +35,13 @@ class TicketingCoreApplicationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    private HealthEndpoint healthEndpoint;
+
+    @Autowired
     private MockMvc mockMvc;
 
     @Test
+    @DisplayName("PostgreSQL이 실행되고 초기 Flyway 마이그레이션이 적용된다")
     void startsWithPostgresAndAppliesInitialMigration() {
         Long applied = jdbc.queryForObject(
                 "SELECT COUNT(*) FROM flyway_schema_history WHERE version = '1' AND success",
@@ -43,7 +51,12 @@ class TicketingCoreApplicationTest {
     }
 
     @Test
+    @DisplayName("PostgreSQL이 실행되면 헬스 상태와 DB 컴포넌트가 UP으로 노출된다")
     void exposesHealthWithPostgresUp() throws Exception {
+        HealthComponent databaseHealth = healthEndpoint.healthForPath("db");
+
+        assertThat(databaseHealth.getStatus()).isEqualTo(Status.UP);
+
         mockMvc.perform(get("/actuator/health"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"));
@@ -53,6 +66,7 @@ class TicketingCoreApplicationTest {
     }
 
     @Test
+    @DisplayName("OpenAPI 문서를 제공한다")
     void servesOpenApiDocument() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
@@ -61,6 +75,7 @@ class TicketingCoreApplicationTest {
     }
 
     @Test
+    @DisplayName("Swagger UI를 제공한다")
     void servesSwaggerUi() throws Exception {
         mockMvc.perform(get("/swagger-ui/index.html"))
                 .andExpect(status().isOk())
