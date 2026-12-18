@@ -26,4 +26,9 @@
 
 - 라이브러리와 플러그인 버전은 [`gradle/libs.versions.toml`](../../gradle/libs.versions.toml)에서 관리합니다.
 - Gradle 명령은 `yonghwan/`에서 실행합니다.
+- Java 코드 스타일은 Checkstyle로 검사하며 규칙은 [`config/checkstyle/checkstyle.xml`](../../config/checkstyle/checkstyle.xml)에 둡니다.
+- 코드 스타일 검사는 테스트보다 먼저 실행합니다. `lint`가 실패하면 테스트를 실행하지 않습니다.
+- 코드 스타일만 검사하려면 `bash ./gradlew lint --no-daemon --stacktrace`를 사용합니다.
 - 로컬 전체 검증은 `bash ./gradlew build --no-daemon --stacktrace`를 사용합니다.
+
+Checkstyle은 명명, import, 빈 줄, 줄 길이, 중괄호와 같은 정적 형식을 검사합니다. 도메인 경계와 테스트 동작은 ArchUnit·JUnit 테스트로 검증하며, 생성자 주입 같은 의미 규칙은 코드 리뷰로 확인합니다.

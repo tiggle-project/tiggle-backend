@@ -1,5 +1,6 @@
 plugins {
     java
+    checkstyle
     alias(libs.plugins.spring.boot)
     alias(libs.plugins.spring.dependency.management)
 }
@@ -15,6 +16,16 @@ java {
 
 repositories {
     mavenCentral()
+}
+
+checkstyle {
+    configFile = rootProject.file("config/checkstyle/checkstyle.xml")
+}
+
+val lint = tasks.register("lint") {
+    group = "verification"
+    description = "Checks Java source and test code with Checkstyle."
+    dependsOn(tasks.withType<Checkstyle>())
 }
 
 dependencies {
@@ -37,4 +48,9 @@ dependencies {
 
 tasks.test {
     useJUnitPlatform()
+    mustRunAfter(lint)
+}
+
+tasks.check {
+    dependsOn(lint)
 }

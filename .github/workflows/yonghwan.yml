@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   build:
-    name: Build and test
+    name: Lint, build and test
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -42,8 +42,11 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Lint
+        run: bash ./gradlew lint --no-daemon --stacktrace
+
       - name: Build and test
-        run: bash ./gradlew build --no-daemon --stacktrace
+        run: bash ./gradlew build -x checkstyleMain -x checkstyleTest --no-daemon --stacktrace
 
       - name: Upload test reports on failure
         if: failure()
