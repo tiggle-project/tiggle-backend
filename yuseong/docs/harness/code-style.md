@@ -17,6 +17,17 @@
 - 임시 우회나 스파이크 전용 제약에는 이유와 해소 조건을 한 줄로 함께 적습니다.
 - 코드를 바꿀 때 기존 주석이 사실과 어긋나게 되면 주석도 같은 단위에서 함께 수정하거나 삭제합니다.
 
+## 계층별 기준 파일 (Exemplar)
+
+세부 스타일 규칙을 문서에 중복 나열하지 않고 아래 기준 파일(`com.tiggle.core` 하위)의 어노테이션, 주석 문체, 네이밍, 응답 구성을 표준으로 삼습니다.
+
+- **도메인 엔티티**: `organizer/domain/Event.java`, `organizer/domain/EventSchedule.java`
+- **리포지토리와 동적 검색**: `organizer/domain/EventRepository.java`, `organizer/infrastructure/EventSearchRepositoryImpl.java`
+- **명령 및 조회 서비스**: `organizer/application/OrganizerEventCommandService.java`, `organizer/application/EventQueryService.java`
+- **컨트롤러와 Swagger 문서**: `organizer/presentation/OrganizerEventController.java`, `organizer/presentation/OrganizerEventControllerDocs.java`
+- **요청 및 응답 DTO**: `organizer/presentation/CreateEventRequest.java`, `organizer/presentation/EventDetailResponse.java`
+- **단위 및 통합 테스트**: `organizer/application/OrganizerEventCommandServiceTest.java`, `organizer/presentation/OrganizerEventIntegrationTest.java`, `organizer/presentation/EventQueryIntegrationTest.java`
+
 ## 린트·정적 분석으로 위임한 영역
 
 아래 항목은 에이전트 문서 규칙에서 중복 관리하지 않고, 프로젝트에 적용된 **Spotless(Palantir Java Format)**, **Checkstyle(`config/checkstyle/checkstyle.xml`, `main` 전용)**, **ErrorProne(기본 규칙, `main` 전용)**으로 자동 강제합니다. 상세 도입·커스터마이징 방법은 [java-lint-guide.md](../guides/java-lint-guide.md)를 참고합니다.
