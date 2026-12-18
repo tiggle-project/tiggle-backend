@@ -1,21 +1,29 @@
 package com.tiggle.core.organizer.application;
 
+import com.tiggle.core.common.dto.PageResponse;
 import com.tiggle.core.common.error.BusinessException;
+import com.tiggle.core.common.util.Pageables;
 import com.tiggle.core.organizer.domain.Event;
 import com.tiggle.core.organizer.domain.EventImage;
 import com.tiggle.core.organizer.domain.EventImageRepository;
 import com.tiggle.core.organizer.domain.EventRepository;
 import com.tiggle.core.organizer.domain.EventSchedule;
 import com.tiggle.core.organizer.domain.EventScheduleRepository;
+import com.tiggle.core.organizer.domain.EventSearchCondition;
+import com.tiggle.core.organizer.domain.EventSearchRepository;
 import com.tiggle.core.organizer.domain.OrganizerErrorCode;
 import com.tiggle.core.organizer.domain.SeatGrade;
 import com.tiggle.core.organizer.domain.SeatGradeRepository;
 import com.tiggle.core.organizer.domain.SeatRepository;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -26,11 +34,60 @@ import org.springframework.transaction.annotation.Transactional;
 public class EventQueryService {
 
     private final EventRepository eventRepository;
+    private final EventSearchRepository eventSearchRepository;
     private final EventScheduleRepository eventScheduleRepository;
     private final SeatGradeRepository seatGradeRepository;
     private final SeatRepository seatRepository;
     private final EventImageRepository eventImageRepository;
     private final EventImageUrlResolver eventImageUrlResolver;
+
+    /** 공개 행사 목록 화면을 구성하기 위해 조건에 맞는 행사 페이지와 대표 썸네일 URL, 가장 빠른 공연 일시를 일괄 조회합니다. */
+    public PageResponse<EventSummary> searchEvents(EventSearchCondition condition, int page, int size, String sort) {
+        Sort parsedSort = EventSortParser.parse(sort);
+        Pageable pageable = Pageables.normalize(page, size, parsedSort);
+
+        Page<Event> eventPage = eventSearchRepository.search(condition, pageable);
+        if (eventPage.isEmpty()) {
+            return PageResponse.from(eventPage.map(event -> toEventSummary(event, null, null)));
+        }
+
+        List<Long> eventIds = eventPage.getContent().stream().map(Event::getId).toList();
+        Map<Long, String> thumbnailUrlByEventId = loadThumbnailUrlByEventId(eventIds);
+        Map<Long, Instant> earliestPerformanceAtByEventId = loadEarliestPerformanceAtByEventId(eventIds);
+
+        Page<EventSummary> summaryPage = eventPage.map(event -> toEventSummary(
+                event, thumbnailUrlByEventId.get(event.getId()), earliestPerformanceAtByEventId.get(event.getId())));
+        return PageResponse.from(summaryPage);
+    }
+
+    private Map<Long, String> loadThumbnailUrlByEventId(List<Long> eventIds) {
+        List<EventImage> images = eventImageRepository.findByEventIdInOrderByIdAsc(eventIds);
+        Map<Long, String> thumbnailUrlByEventId = new HashMap<>();
+        for (EventImage image : images) {
+            thumbnailUrlByEventId.computeIfAbsent(
+                    image.getEventId(), ignored -> eventImageUrlResolver.resolve(image.getObjectKey()));
+        }
+        return thumbnailUrlByEventId;
+    }
+
+    private Map<Long, Instant> loadEarliestPerformanceAtByEventId(List<Long> eventIds) {
+        return eventScheduleRepository.findEarliestPerformanceAtByEventIds(eventIds).stream()
+                .collect(Collectors.toMap(
+                        EventScheduleRepository.EventEarliestPerformance::getEventId,
+                        EventScheduleRepository.EventEarliestPerformance::getEarliestPerformanceAt));
+    }
+
+    private EventSummary toEventSummary(Event event, String thumbnailUrl, Instant earliestPerformanceAt) {
+        return new EventSummary(
+                event.getId(),
+                event.getTitle(),
+                event.getVenue(),
+                event.getCategory(),
+                event.getCreatedAt(),
+                event.getUpdatedAt(),
+                thumbnailUrl,
+                earliestPerformanceAt);
+    }
 
     /** 공개 행사 상세 화면을 구성하기 위해 행사 정보와 이미지 URL 목록, 공연 일시 오름차순 회차 및 등급별 좌석 요약을 조회합니다. */
     public EventDetail getEventDetail(Long eventId) {

@@ -1,6 +1,7 @@
 package com.tiggle.core.organizer.domain;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -17,6 +18,13 @@ public interface EventScheduleRepository extends JpaRepository<EventSchedule, Lo
     /** 주최자 내 행사 목록 조회 시 N+1 문제를 방지하기 위해 여러 행사의 회차를 공연 일시 오름차순으로 일괄 조회합니다. */
     List<EventSchedule> findByEventIdInOrderByPerformanceAtAsc(Collection<Long> eventIds);
 
+    /** 공개 행사 목록 요약 카드에 대표 공연 일시를 표시하기 위해 여러 행사의 가장 빠른 공연 일시를 일괄 집계합니다. */
+    @Query("SELECT es.eventId AS eventId, MIN(es.performanceAt) AS earliestPerformanceAt "
+            + "FROM EventSchedule es "
+            + "WHERE es.eventId IN :eventIds "
+            + "GROUP BY es.eventId")
+    List<EventEarliestPerformance> findEarliestPerformanceAtByEventIds(@Param("eventIds") Collection<Long> eventIds);
+
     /** 행사 수정 가능 여부를 검증하기 위해 OPEN 또는 CLOSED 등 특정 상태의 회차가 존재하는지 확인합니다. */
     boolean existsByEventIdAndStatusIn(Long eventId, Collection<ScheduleStatus> statuses);
 
@@ -24,4 +32,11 @@ public interface EventScheduleRepository extends JpaRepository<EventSchedule, Lo
     @Lock(LockModeType.OPTIMISTIC_FORCE_INCREMENT)
     @Query("SELECT es FROM EventSchedule es WHERE es.id = :scheduleId")
     Optional<EventSchedule> findByIdWithOptimisticForceIncrement(@Param("scheduleId") Long scheduleId);
+
+    /** 행사별 가장 빠른 공연 일시 집계 프로젝션입니다. */
+    interface EventEarliestPerformance {
+        Long getEventId();
+
+        Instant getEarliestPerformanceAt();
+    }
 }

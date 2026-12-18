@@ -6,6 +6,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.tiggle.core.common.dto.PageResponse;
 import com.tiggle.core.common.error.BusinessException;
 import com.tiggle.core.organizer.domain.Event;
 import com.tiggle.core.organizer.domain.EventCategory;
@@ -14,6 +15,8 @@ import com.tiggle.core.organizer.domain.EventImageRepository;
 import com.tiggle.core.organizer.domain.EventRepository;
 import com.tiggle.core.organizer.domain.EventSchedule;
 import com.tiggle.core.organizer.domain.EventScheduleRepository;
+import com.tiggle.core.organizer.domain.EventSearchCondition;
+import com.tiggle.core.organizer.domain.EventSearchRepository;
 import com.tiggle.core.organizer.domain.OrganizerErrorCode;
 import com.tiggle.core.organizer.domain.SeatGrade;
 import com.tiggle.core.organizer.domain.SeatGradeRepository;
@@ -27,6 +30,10 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -37,6 +44,9 @@ class EventQueryServiceTest {
 
     @Mock
     private EventRepository eventRepository;
+
+    @Mock
+    private EventSearchRepository eventSearchRepository;
 
     @Mock
     private EventScheduleRepository eventScheduleRepository;
@@ -55,6 +65,66 @@ class EventQueryServiceTest {
 
     @InjectMocks
     private EventQueryService eventQueryService;
+
+    @Test
+    @DisplayName("공개 행사 목록 검색 시 행사별 첫 번째 이미지 URL과 가장 빠른 공연 일시를 일괄 보강한다")
+    void searchesEventsWithFirstThumbnailUrlAndEarliestPerformanceAt() {
+        Event first = createEvent(1L, "첫 콘서트");
+        Event second = createEvent(2L, "이미지 없는 콘서트");
+        EventSearchCondition condition = new EventSearchCondition(EventCategory.CONCERT, null, null, null);
+        PageRequest expectedPageable =
+                PageRequest.of(0, 20, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+        Page<Event> page = new PageImpl<>(List.of(first, second), expectedPageable, 2L);
+
+        EventImage thumb = EventImage.builder()
+                .eventId(1L)
+                .objectKey("events/1/1-thumb.jpg")
+                .contentType("image/jpeg")
+                .fileSize(1024L)
+                .currentImageCount(0L)
+                .build();
+        EventImage secondImage = EventImage.builder()
+                .eventId(1L)
+                .objectKey("events/1/2-extra.jpg")
+                .contentType("image/jpeg")
+                .fileSize(1024L)
+                .currentImageCount(1L)
+                .build();
+        Instant earliestPerformance = BASE_NOW.plusSeconds(86400 * 5);
+
+        given(eventSearchRepository.search(condition, expectedPageable)).willReturn(page);
+        given(eventImageRepository.findByEventIdInOrderByIdAsc(List.of(1L, 2L)))
+                .willReturn(List.of(thumb, secondImage));
+        given(eventImageUrlResolver.resolve("events/1/1-thumb.jpg"))
+                .willReturn("https://cdn.tiggle.test/events/1/1-thumb.jpg");
+        given(eventScheduleRepository.findEarliestPerformanceAtByEventIds(List.of(1L, 2L)))
+                .willReturn(List.of(new StubEarliestPerformance(1L, earliestPerformance)));
+
+        PageResponse<EventSummary> response = eventQueryService.searchEvents(condition, 0, 20, null);
+
+        assertThat(response.totalElements()).isEqualTo(2L);
+        assertThat(response.items()).hasSize(2);
+        assertThat(response.items().get(0).thumbnailUrl()).isEqualTo("https://cdn.tiggle.test/events/1/1-thumb.jpg");
+        assertThat(response.items().get(0).earliestPerformanceAt()).isEqualTo(earliestPerformance);
+        assertThat(response.items().get(1).thumbnailUrl()).isNull();
+        assertThat(response.items().get(1).earliestPerformanceAt()).isNull();
+        verify(eventImageUrlResolver).resolve("events/1/1-thumb.jpg");
+    }
+
+    @Test
+    @DisplayName("공개 행사 목록 검색 결과가 비어 있으면 이미지와 회차 일괄 조회를 생략한다")
+    void skipsEnrichmentQueriesWhenSearchResultIsEmpty() {
+        EventSearchCondition condition = new EventSearchCondition(null, null, null, null);
+        PageRequest expectedPageable =
+                PageRequest.of(0, 20, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
+        given(eventSearchRepository.search(condition, expectedPageable)).willReturn(Page.empty(expectedPageable));
+
+        PageResponse<EventSummary> response = eventQueryService.searchEvents(condition, 0, 20, null);
+
+        assertThat(response.items()).isEmpty();
+        assertThat(response.totalElements()).isZero();
+        verifyNoInteractions(eventImageRepository, eventScheduleRepository, eventImageUrlResolver);
+    }
 
     @Test
     @DisplayName("공개 행사 상세 조회 시 이미지 URL, 회차, 등급별 좌석 수와 총 좌석 수를 조립한다")
@@ -159,4 +229,7 @@ class EventQueryServiceTest {
 
     private record StubSeatGradeSeatCount(Long getScheduleId, Long getSeatGradeId, long getSeatCount)
             implements SeatRepository.SeatGradeSeatCount {}
+
+    private record StubEarliestPerformance(Long getEventId, Instant getEarliestPerformanceAt)
+            implements EventScheduleRepository.EventEarliestPerformance {}
 }

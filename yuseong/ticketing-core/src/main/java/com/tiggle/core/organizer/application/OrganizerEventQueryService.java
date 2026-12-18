@@ -32,7 +32,7 @@ public class OrganizerEventQueryService {
 
     /** 주최자 백오피스 목록 화면을 구성하기 위해 본인이 등록한 행사 목록과 회차별 좌석 및 판매 현황을 페이지네이션해 조회합니다. */
     public PageResponse<OrganizerEventSummary> getMyEvents(Long organizerId, int page, int size, String sort) {
-        Sort parsedSort = OrganizerEventSortParser.parse(sort);
+        Sort parsedSort = EventSortParser.parse(sort);
         Pageable pageable = Pageables.normalize(page, size, parsedSort);
 
         Page<Event> eventPage = eventRepository.findByOrganizerId(organizerId, pageable);
