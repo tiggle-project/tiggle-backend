@@ -22,12 +22,9 @@ class KafkaConnectionTest {
 
     @Test
     void Kafka_브로커_정보를_조회한다() throws Exception {
-        try (AdminClient client = AdminClient.create(
-            kafkaAdmin.getConfigurationProperties())) {
+        try (AdminClient client = AdminClient.create(kafkaAdmin.getConfigurationProperties())) {
 
-            var nodes = client.describeCluster()
-                .nodes()
-                .get(10, TimeUnit.SECONDS);
+            var nodes = client.describeCluster().nodes().get(10, TimeUnit.SECONDS);
 
             assertThat(nodes).hasSize(1);
         }

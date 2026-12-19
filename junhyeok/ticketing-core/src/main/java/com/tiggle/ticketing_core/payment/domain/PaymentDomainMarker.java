@@ -1,5 +1,3 @@
 package com.tiggle.ticketing_core.payment.domain;
 
-public final class PaymentDomainMarker {
-
-}
+public final class PaymentDomainMarker {}

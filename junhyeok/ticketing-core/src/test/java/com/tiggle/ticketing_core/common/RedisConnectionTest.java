@@ -25,8 +25,7 @@ class RedisConnectionTest {
         String key = "test:redis:" + UUID.randomUUID();
 
         try {
-            redisTemplate.opsForValue()
-                .set(key, "connected", Duration.ofMinutes(1));
+            redisTemplate.opsForValue().set(key, "connected", Duration.ofMinutes(1));
 
             String value = redisTemplate.opsForValue().get(key);
 

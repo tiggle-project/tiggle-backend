@@ -11,9 +11,9 @@ public class OpenApiConfig {
     @Bean
     public OpenAPI openAPI() {
         return new OpenAPI()
-            .info(new Info()
-                .title("Tiggle Ticketing Core API")
-                .version("v1")
-                .description("준혁의 Tiggle API 문서"));
+                .info(new Info()
+                        .title("Tiggle Ticketing Core API")
+                        .version("v1")
+                        .description("준혁의 Tiggle API 문서"));
     }
 }

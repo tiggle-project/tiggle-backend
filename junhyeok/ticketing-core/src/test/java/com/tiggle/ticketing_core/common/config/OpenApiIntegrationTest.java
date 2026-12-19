@@ -9,7 +9,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
-
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.web.servlet.MockMvc;
@@ -26,10 +25,9 @@ class OpenApiIntegrationTest {
     @Test
     void OpenAPI_문서를_조회한다() throws Exception {
         mockMvc.perform(get("/v3/api-docs"))
-            .andExpect(status().isOk())
-            .andExpect(jsonPath("$.openapi").exists())
-            .andExpect(jsonPath("$.info.title")
-                .value("Tiggle Ticketing Core API"))
-            .andExpect(jsonPath("$.info.version").value("v1"));
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.openapi").exists())
+                .andExpect(jsonPath("$.info.title").value("Tiggle Ticketing Core API"))
+                .andExpect(jsonPath("$.info.version").value("v1"));
     }
 }

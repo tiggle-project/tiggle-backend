@@ -14,16 +14,15 @@ public class TestcontainersConfiguration {
     @ServiceConnection
     public PostgreSQLContainer<?> postgresContainer() {
         return new PostgreSQLContainer<>("postgres:17-alpine")
-            .withDatabaseName("tiggle_test")
-            .withUsername("test")
-            .withPassword("test");
+                .withDatabaseName("tiggle_test")
+                .withUsername("test")
+                .withPassword("test");
     }
 
     @Bean
     @ServiceConnection(name = "redis")
     public GenericContainer<?> redisContainer() {
-        return new GenericContainer<>("redis:7-alpine")
-            .withExposedPorts(6379);
+        return new GenericContainer<>("redis:7-alpine").withExposedPorts(6379);
     }
 
     @Bean
