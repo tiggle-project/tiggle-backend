@@ -9,7 +9,8 @@
 - [work_scope_convention.md](../../../docs/harness/personal_convention/work_scope_convention.md): 한 채팅 한 단위, `git diff --check`, 보고 형식. 읽고 적용.
 - [docs/milestones/m0.md](../../../docs/milestones/m0.md): 개인 작업 1~6의 목표와 확인 방법. 읽음.
 - [eunhyeon/README.md](../../README.md): 권장 모듈 구성과 도메인 구분(`auth`, `organizer`, `reservation`, `payment`, `coupon`, `audit`). 단위 4의 도메인 목록 기준.
-- 없는 참조: `AGENTS.md`, `testing_convention.md`, `comment-style.md`(harness README "아직 없는 참조 대상"대로 건너뜀).
+- [AGENTS.md](../../AGENTS.md): 이 폴더의 세션 시작 절차, 검증 범위, 기록 규칙. M0 구현 뒤에 추가(2026-12-19).
+- 없는 참조: `testing_convention.md`, `comment-style.md`(harness README "아직 없는 참조 대상"대로 건너뜀).
 - 참고만 한 구성: `siyeong/`, `yuseong/`(머지됨). 복사하지 않음.
 
 ## 1. 이슈와 브랜치
