@@ -19,8 +19,12 @@ import org.springframework.test.web.servlet.MockMvc;
 @ActiveProfiles("test")
 class OpenApiIntegrationTest {
 
+    private final MockMvc mockMvc;
+
     @Autowired
-    private MockMvc mockMvc;
+    OpenApiIntegrationTest(MockMvc mockMvc) {
+        this.mockMvc = mockMvc;
+    }
 
     @Test
     void OpenAPI_문서를_조회한다() throws Exception {

@@ -17,8 +17,12 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("test")
 class KafkaConnectionTest {
 
+    private final KafkaAdmin kafkaAdmin;
+
     @Autowired
-    private KafkaAdmin kafkaAdmin;
+    KafkaConnectionTest(KafkaAdmin kafkaAdmin) {
+        this.kafkaAdmin = kafkaAdmin;
+    }
 
     @Test
     void Kafka_브로커_정보를_조회한다() throws Exception {

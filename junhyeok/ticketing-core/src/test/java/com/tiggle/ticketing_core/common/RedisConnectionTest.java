@@ -17,8 +17,12 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("test")
 class RedisConnectionTest {
 
+    private final StringRedisTemplate redisTemplate;
+
     @Autowired
-    private StringRedisTemplate redisTemplate;
+    RedisConnectionTest(StringRedisTemplate redisTemplate) {
+        this.redisTemplate = redisTemplate;
+    }
 
     @Test
     void Redis에_값을_저장하고_조회한다() {

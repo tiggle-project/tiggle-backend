@@ -15,8 +15,12 @@ import org.springframework.test.context.ActiveProfiles;
 @ActiveProfiles("test")
 class PostgresConnectionTest {
 
+    private final JdbcTemplate jdbcTemplate;
+
     @Autowired
-    private JdbcTemplate jdbcTemplate;
+    PostgresConnectionTest(JdbcTemplate jdbcTemplate) {
+        this.jdbcTemplate = jdbcTemplate;
+    }
 
     @Test
     void PostgreSQL에서_SQL을_실행한다() {
