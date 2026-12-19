@@ -1,5 +1,6 @@
 plugins {
     java
+    checkstyle
     alias(libs.plugins.spring.boot)
     alias(libs.plugins.spring.dependency.management)
     alias(libs.plugins.spotless)
@@ -54,4 +55,15 @@ spotless {
         trimTrailingWhitespace()
         endWithNewline()
     }
+}
+
+checkstyle {
+    toolVersion = libs.versions.checkstyle.get()
+    configFile = rootProject.file("config/checkstyle/checkstyle.xml")
+    maxWarnings = 0
+    isIgnoreFailures = false
+}
+
+tasks.named("checkstyleTest") {
+    enabled = false
 }
