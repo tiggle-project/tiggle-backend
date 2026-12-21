@@ -14,4 +14,7 @@ public interface EventImageRepository extends JpaRepository<EventImage, Long> {
 
     /** 행사 이미지 업로드 시 행사당 최대 등록 개수 제한(5장)을 검증하기 위해 현재 이미지 수를 집계합니다. */
     long countByEventId(Long eventId);
+
+    /** 동일 객체 키의 중복 등록을 사전에 차단하기 위해 이미 등록된 객체 키인지 확인합니다. */
+    boolean existsByObjectKey(String objectKey);
 }

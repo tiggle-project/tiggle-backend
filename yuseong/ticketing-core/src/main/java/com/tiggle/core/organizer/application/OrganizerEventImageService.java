@@ -1,0 +1,130 @@
+package com.tiggle.core.organizer.application;
+
+import com.tiggle.core.common.error.BusinessException;
+import com.tiggle.core.organizer.domain.Event;
+import com.tiggle.core.organizer.domain.EventImage;
+import com.tiggle.core.organizer.domain.EventImageRepository;
+import com.tiggle.core.organizer.domain.EventRepository;
+import com.tiggle.core.organizer.domain.OrganizerErrorCode;
+import java.util.Objects;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * 주최자의 행사 이미지 Presigned URL 발급과 S3 HeadObject 검증 기반 이미지 등록을 처리하는 서비스입니다.
+ * 외부 S3 네트워크 호출이 DB 커넥션을 점유하지 않도록 클래스 수준 트랜잭션을 두지 않고 쓰기 구간만 짧은 트랜잭션으로 분리합니다.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class OrganizerEventImageService {
+
+    private final EventRepository eventRepository;
+    private final EventImageRepository eventImageRepository;
+    private final EventImageStorage eventImageStorage;
+    private final EventImageUrlResolver eventImageUrlResolver;
+    private final TransactionTemplate transactionTemplate;
+
+    public PresignedImageUpload issuePresignedUrl(
+            Long organizerId, Long eventId, IssueImagePresignedUrlCommand command) {
+        Objects.requireNonNull(organizerId, "organizerId must not be null");
+        Objects.requireNonNull(eventId, "eventId must not be null");
+        Objects.requireNonNull(command, "command must not be null");
+
+        Event event = findEventAndValidateOwner(organizerId, eventId);
+        String contentType = EventImage.validateContentType(command.contentType());
+        Long fileSize = EventImage.validateFileSize(command.fileSize());
+        EventImage.validateImageLimit(eventImageRepository.countByEventId(event.getId()));
+
+        String objectKey = EventImage.generateObjectKey(event.getId(), contentType);
+        PresignedPutUrl presigned = eventImageStorage.presignPutObject(objectKey, contentType, fileSize);
+
+        log.info(
+                "행사 이미지 Presigned PUT URL을 발급했습니다. eventId={}, organizerId={}, objectKey={}, contentType={},"
+                        + " fileSize={}",
+                event.getId(),
+                organizerId,
+                objectKey,
+                contentType,
+                fileSize);
+
+        return new PresignedImageUpload(
+                presigned.uploadUrl(), objectKey, presigned.expiresAt(), presigned.requiredHeaders());
+    }
+
+    public RegisteredEventImage registerImage(Long organizerId, Long eventId, String objectKey) {
+        Objects.requireNonNull(organizerId, "organizerId must not be null");
+        Objects.requireNonNull(eventId, "eventId must not be null");
+
+        Event event = findEventAndValidateOwner(organizerId, eventId);
+        String validatedObjectKey = EventImage.validateObjectKey(event.getId(), objectKey);
+        validateNotDuplicateKey(validatedObjectKey);
+        EventImage.validateImageLimit(eventImageRepository.countByEventId(event.getId()));
+
+        // 클라이언트가 선언한 메타데이터를 신뢰하지 않고 실제 S3 객체의 HeadObject 결과를 단일 진실 원천으로 검증합니다.
+        UploadedImageMetadata metadata = eventImageStorage
+                .headObject(validatedObjectKey)
+                .orElseThrow(() -> new BusinessException(OrganizerErrorCode.IMAGE_NOT_UPLOADED));
+        String actualContentType = EventImage.validateContentType(metadata.contentType());
+        Long actualFileSize = EventImage.validateFileSize(metadata.fileSize());
+
+        EventImage saved = saveEventImageInShortTransaction(
+                organizerId, event.getId(), validatedObjectKey, actualContentType, actualFileSize);
+        String url = eventImageUrlResolver.resolve(saved.getObjectKey());
+
+        log.info(
+                "행사 이미지를 등록했습니다. imageId={}, eventId={}, organizerId={}, objectKey={}, contentType={}, fileSize={}",
+                saved.getId(),
+                saved.getEventId(),
+                organizerId,
+                saved.getObjectKey(),
+                saved.getContentType(),
+                saved.getFileSize());
+
+        return RegisteredEventImage.from(saved, url);
+    }
+
+    private Event findEventAndValidateOwner(Long organizerId, Long eventId) {
+        Event event = eventRepository
+                .findById(eventId)
+                .orElseThrow(() -> new BusinessException(OrganizerErrorCode.EVENT_NOT_FOUND));
+        event.validateOwner(organizerId);
+        return event;
+    }
+
+    private void validateNotDuplicateKey(String objectKey) {
+        if (eventImageRepository.existsByObjectKey(objectKey)) {
+            throw new BusinessException(OrganizerErrorCode.DUPLICATE_IMAGE_KEY);
+        }
+    }
+
+    private EventImage saveEventImageInShortTransaction(
+            Long organizerId, Long eventId, String objectKey, String contentType, Long fileSize) {
+        try {
+            EventImage saved = transactionTemplate.execute(status -> {
+                // 행사당 5장 제한의 동시 등록 경합을 감지하기 위해 Event 버전을 강제 증가시키며 잠급니다.
+                Event lockedEvent = eventRepository
+                        .findByIdWithOptimisticForceIncrement(eventId)
+                        .orElseThrow(() -> new BusinessException(OrganizerErrorCode.EVENT_NOT_FOUND));
+                lockedEvent.validateOwner(organizerId);
+                validateNotDuplicateKey(objectKey);
+
+                long currentImageCount = eventImageRepository.countByEventId(eventId);
+                EventImage image = EventImage.builder()
+                        .eventId(eventId)
+                        .objectKey(objectKey)
+                        .contentType(contentType)
+                        .fileSize(fileSize)
+                        .currentImageCount(currentImageCount)
+                        .build();
+                return eventImageRepository.saveAndFlush(image);
+            });
+            return Objects.requireNonNull(saved, "saved EventImage must not be null");
+        } catch (DataIntegrityViolationException ex) {
+            throw new BusinessException(OrganizerErrorCode.DUPLICATE_IMAGE_KEY);
+        }
+    }
+}
