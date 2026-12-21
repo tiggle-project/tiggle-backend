@@ -8,8 +8,10 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
@@ -25,6 +27,10 @@ public class EventImage extends BaseTimeEntity {
     public static final long MAX_FILE_SIZE_BYTES = 5L * 1024 * 1024;
     public static final Set<String> ALLOWED_CONTENT_TYPES = Set.of("image/jpeg", "image/png", "image/webp");
 
+    private static final Map<String, String> CONTENT_TYPE_EXTENSIONS = Map.of(
+            "image/jpeg", "jpg",
+            "image/png", "png",
+            "image/webp", "webp");
     private static final int MAX_OBJECT_KEY_LENGTH = 512;
 
     @Id
@@ -70,6 +76,13 @@ public class EventImage extends BaseTimeEntity {
             throw new BusinessException(OrganizerErrorCode.INVALID_IMAGE_SIZE);
         }
         return fileSize;
+    }
+
+    public static String generateObjectKey(Long eventId, String contentType) {
+        Objects.requireNonNull(eventId, "eventId must not be null");
+        String validatedContentType = validateContentType(contentType);
+        String extension = CONTENT_TYPE_EXTENSIONS.get(validatedContentType);
+        return "events/" + eventId + "/" + UUID.randomUUID() + "." + extension;
     }
 
     public static String validateObjectKey(Long eventId, String objectKey) {

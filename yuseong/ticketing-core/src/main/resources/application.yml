@@ -58,3 +58,11 @@ tiggle:
     redirect-uri: ${TIGGLE_OAUTH2_REDIRECT_URI}
   storage:
     public-base-url: ${TIGGLE_STORAGE_PUBLIC_BASE_URL:http://localhost:4566/tiggle-events}
+    s3:
+      bucket: ${TIGGLE_STORAGE_S3_BUCKET:tiggle-events}
+      region: ${TIGGLE_STORAGE_S3_REGION:ap-northeast-2}
+      endpoint: ${TIGGLE_STORAGE_S3_ENDPOINT:}
+      path-style-access: ${TIGGLE_STORAGE_S3_PATH_STYLE_ACCESS:false}
+      access-key: ${TIGGLE_STORAGE_S3_ACCESS_KEY:}
+      secret-key: ${TIGGLE_STORAGE_S3_SECRET_KEY:}
+      presigned-url-expiration: ${TIGGLE_STORAGE_S3_PRESIGNED_URL_EXPIRATION:5m}

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import com.tiggle.core.common.error.BusinessException;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 class EventImageTest {
@@ -113,5 +114,25 @@ class EventImageTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_IMAGE_KEY);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"image/jpeg, jpg", "image/png, png", "image/webp, webp"})
+    void 허용된_MIME_타입으로_행사_프리픽스와_UUID가_포함된_객체_키를_생성한다(String contentType, String expectedExtension) {
+        String objectKey = EventImage.generateObjectKey(42L, contentType);
+
+        assertThat(objectKey).matches("^events/42/[0-9a-f-]{36}\\." + expectedExtension + "$");
+        assertThat(EventImage.validateObjectKey(42L, objectKey)).isEqualTo(objectKey);
+    }
+
+    @Test
+    void 허용되지_않은_MIME_타입이나_null_행사_ID로는_객체_키를_생성할_수_없다() {
+        assertThatThrownBy(() -> EventImage.generateObjectKey(42L, "image/gif"))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(OrganizerErrorCode.INVALID_IMAGE_TYPE);
+
+        assertThatThrownBy(() -> EventImage.generateObjectKey(null, "image/jpeg"))
+                .isInstanceOf(NullPointerException.class);
     }
 }

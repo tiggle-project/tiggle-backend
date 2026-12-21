@@ -24,7 +24,10 @@ public enum OrganizerErrorCode implements ErrorCode {
     INVALID_IMAGE_TYPE(HttpStatus.BAD_REQUEST, "ORG_INVALID_IMAGE_TYPE", "허용되지 않은 이미지 형식입니다."),
     INVALID_IMAGE_SIZE(HttpStatus.BAD_REQUEST, "ORG_INVALID_IMAGE_SIZE", "이미지 파일 크기는 1바이트 이상 5MB 이하여야 합니다."),
     INVALID_IMAGE_KEY(HttpStatus.BAD_REQUEST, "ORG_INVALID_IMAGE_KEY", "이미지 객체 키 형식이 올바르지 않습니다."),
-    EVENT_IMAGE_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "ORG_EVENT_IMAGE_LIMIT_EXCEEDED", "행사당 이미지는 최대 5장까지 등록할 수 있습니다.");
+    EVENT_IMAGE_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "ORG_EVENT_IMAGE_LIMIT_EXCEEDED", "행사당 이미지는 최대 5장까지 등록할 수 있습니다."),
+    IMAGE_NOT_UPLOADED(HttpStatus.BAD_REQUEST, "ORG_IMAGE_NOT_UPLOADED", "S3에 업로드된 이미지를 찾을 수 없습니다."),
+    DUPLICATE_IMAGE_KEY(HttpStatus.CONFLICT, "ORG_DUPLICATE_IMAGE_KEY", "이미 등록된 이미지 객체 키입니다."),
+    IMAGE_STORAGE_ERROR(HttpStatus.BAD_GATEWAY, "ORG_IMAGE_STORAGE_ERROR", "이미지 저장소와 통신하는 중 오류가 발생했습니다.");
 
     private final HttpStatus status;
     private final String code;

@@ -6,7 +6,7 @@ services:
       - postgres
       - all
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "${DOCKER_BIND_IP:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-tiggle}
       POSTGRES_USER: ${POSTGRES_USER:-tiggle}
@@ -27,7 +27,7 @@ services:
       - redis
       - all
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "${DOCKER_BIND_IP:-127.0.0.1}:${REDIS_PORT:-6379}:6379"
     command: ["redis-server", "--appendonly", "yes"]
     volumes:
       - redis_data:/data
@@ -44,7 +44,7 @@ services:
       - kafka
       - all
     ports:
-      - "${KAFKA_PORT:-9092}:9092"
+      - "${DOCKER_BIND_IP:-127.0.0.1}:${KAFKA_PORT:-9092}:9092"
     environment:
       KAFKA_NODE_ID: 1
       KAFKA_PROCESS_ROLES: broker,controller
@@ -66,6 +66,28 @@ services:
       timeout: 5s
       retries: 10
       start_period: 15s
+
+  localstack:
+    image: localstack/localstack:4.0
+    container_name: tiggle-localstack
+    profiles:
+      - localstack
+      - all
+    ports:
+      - "${DOCKER_BIND_IP:-127.0.0.1}:${LOCALSTACK_PORT:-4566}:4566"
+    environment:
+      SERVICES: s3
+      S3_SKIP_SIGNATURE_VALIDATION: "0"
+      AWS_DEFAULT_REGION: ${TIGGLE_STORAGE_S3_REGION:-ap-northeast-2}
+      S3_BUCKET_NAME: ${TIGGLE_STORAGE_S3_BUCKET:-tiggle-events}
+    volumes:
+      - ./docker/localstack/init-s3.sh:/etc/localstack/init/ready.d/init-s3.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "awslocal s3api head-bucket --bucket ${TIGGLE_STORAGE_S3_BUCKET:-tiggle-events} >/dev/null 2>&1"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+      start_period: 10s
 
 volumes:
   postgres_data:

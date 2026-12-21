@@ -17,6 +17,7 @@ dependencies {
     implementation(libs.jjwt.api)
     implementation(libs.querydsl.core)
     implementation(libs.querydsl.jpa)
+    implementation(libs.aws.sdk.s3)
 
     compileOnly(libs.lombok)
     annotationProcessor(libs.lombok)
@@ -34,6 +35,7 @@ dependencies {
     testImplementation(libs.spring.boot.testcontainers)
     testImplementation(libs.testcontainers.junit.jupiter)
     testImplementation(libs.testcontainers.postgresql)
+    testImplementation(libs.testcontainers.localstack)
     testImplementation(libs.archunit.junit5)
 
     testCompileOnly(libs.lombok)
