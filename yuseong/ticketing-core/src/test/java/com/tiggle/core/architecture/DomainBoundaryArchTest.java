@@ -81,6 +81,18 @@ class DomainBoundaryArchTest {
     }
 
     @ArchTest
+    @DisplayName("application 계층은 infrastructure 계층에 의존하지 않는다")
+    void applicationLayerDoesNotDependOnInfrastructureLayer(JavaClasses classes) {
+        noClasses()
+                .that()
+                .resideInAPackage("com.tiggle.core.*.application..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage("com.tiggle.core.*.infrastructure..")
+                .check(classes);
+    }
+
+    @ArchTest
     @DisplayName("infrastructure 계층은 presentation 계층에 의존하지 않는다")
     void infrastructureLayerDoesNotDependOnPresentationLayer(JavaClasses classes) {
         noClasses()
