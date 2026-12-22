@@ -215,8 +215,8 @@ class EventScheduleStatusSchedulerIntegrationTest {
     }
 
     @Test
-    @DisplayName("오픈 대상 SCHEDULED 회차가 101건일 때 1회 실행에서는 100건만 전환하고 두 번째 실행에서 나머지 1건을 전환한다")
-    void transitionsOpenSchedulesInBatchesOfOneHundred() {
+    @DisplayName("오픈 대상 SCHEDULED 회차가 배치 크기(100건)를 초과하는 101건이어도 1회 실행으로 커서 루프를 통해 모두 OPEN으로 전환한다")
+    void transitionsAllOpenSchedulesAcrossBatchesInSingleRun() {
         Member organizer = saveOrganizer("sched-batch-1", "sched-batch-1@tiggle.dev");
         Event event = saveEvent(organizer.getId());
         Instant now = Instant.parse("2026-12-21T12:00:00Z");
@@ -230,11 +230,8 @@ class EventScheduleStatusSchedulerIntegrationTest {
                     now.plusSeconds(7200));
         }
 
-        ScheduleStatusTransitionResult firstRun = transitionService.transitionDueSchedules(now);
-        assertThat(firstRun).isEqualTo(new ScheduleStatusTransitionResult(100, 0, 0));
-
-        ScheduleStatusTransitionResult secondRun = transitionService.transitionDueSchedules(now);
-        assertThat(secondRun).isEqualTo(new ScheduleStatusTransitionResult(1, 0, 0));
+        ScheduleStatusTransitionResult result = transitionService.transitionDueSchedules(now);
+        assertThat(result).isEqualTo(new ScheduleStatusTransitionResult(101, 0, 0));
 
         long openedCount = eventScheduleRepository.findByEventIdOrderByPerformanceAtAsc(event.getId()).stream()
                 .filter(schedule -> schedule.getStatus() == ScheduleStatus.OPEN)

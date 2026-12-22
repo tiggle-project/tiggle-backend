@@ -6,9 +6,12 @@ import com.tiggle.core.organizer.domain.EventSchedule;
 import com.tiggle.core.organizer.domain.EventScheduleRepository;
 import com.tiggle.core.organizer.domain.ScheduleStatus;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.function.LongFunction;
+import java.util.function.LongPredicate;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
@@ -30,6 +33,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class EventScheduleStatusTransitionService {
 
     static final int DEFAULT_BATCH_SIZE = 100;
+    static final Duration DEFAULT_MAX_EXECUTION_DURATION = Duration.ofSeconds(40);
 
     private static final List<ScheduleStatus> CLOSABLE_STATUSES =
             List.of(ScheduleStatus.SCHEDULED, ScheduleStatus.OPEN);
@@ -39,13 +43,15 @@ public class EventScheduleStatusTransitionService {
     private final TransactionTemplate transactionTemplate;
     private final Clock clock;
     private final int batchSize;
+    private final Duration maxExecutionDuration;
 
     public EventScheduleStatusTransitionService(
             EventRepository eventRepository,
             EventScheduleRepository eventScheduleRepository,
             PlatformTransactionManager transactionManager,
             Clock clock,
-            @Value("${tiggle.scheduler.schedule-status.batch-size:100}") int batchSize) {
+            @Value("${tiggle.scheduler.schedule-status.batch-size:100}") int batchSize,
+            @Value("${tiggle.scheduler.schedule-status.max-execution-duration:PT40S}") Duration maxExecutionDuration) {
         this.eventRepository = Objects.requireNonNull(eventRepository, "eventRepository must not be null");
         this.eventScheduleRepository =
                 Objects.requireNonNull(eventScheduleRepository, "eventScheduleRepository must not be null");
@@ -54,7 +60,12 @@ public class EventScheduleStatusTransitionService {
         if (batchSize <= 0) {
             throw new IllegalArgumentException("batchSize must be positive");
         }
+        Objects.requireNonNull(maxExecutionDuration, "maxExecutionDuration must not be null");
+        if (maxExecutionDuration.isZero() || maxExecutionDuration.isNegative()) {
+            throw new IllegalArgumentException("maxExecutionDuration must be positive");
+        }
         this.batchSize = batchSize;
+        this.maxExecutionDuration = maxExecutionDuration;
         // 상위 트랜잭션이 존재하더라도 회차마다 독립 커밋을 보장하기 위해 PROPAGATION_REQUIRES_NEW 전용 TransactionTemplate을 구성합니다.
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
@@ -67,33 +78,28 @@ public class EventScheduleStatusTransitionService {
     public ScheduleStatusTransitionResult transitionDueSchedules(Instant now) {
         Objects.requireNonNull(now, "now must not be null");
 
+        Instant startedAt = clock.instant();
+        // 오픈 대상이 폭주하더라도 마감 대상이 굶지 않도록 오픈 루프에는 전체 시간 예산의 절반만 할당합니다.
+        Instant openDeadline = startedAt.plus(maxExecutionDuration.dividedBy(2));
+        Instant totalDeadline = startedAt.plus(maxExecutionDuration);
         Pageable batchPage = PageRequest.of(0, batchSize);
-        List<Long> openCandidateIds = eventScheduleRepository.findIdsToOpen(ScheduleStatus.SCHEDULED, now, batchPage);
-        List<Long> closeCandidateIds = eventScheduleRepository.findIdsToClose(CLOSABLE_STATUSES, now, batchPage);
 
-        int openedCount = 0;
-        int closedCount = 0;
-        int failedCount = 0;
+        PhaseTransitionCount openCounts = transitionPhaseInBatches(
+                ScheduleStatus.OPEN,
+                startedAt,
+                openDeadline,
+                lastId -> eventScheduleRepository.findIdsToOpen(ScheduleStatus.SCHEDULED, now, lastId, batchPage),
+                scheduleId -> openSchedule(scheduleId, now));
+        PhaseTransitionCount closeCounts = transitionPhaseInBatches(
+                ScheduleStatus.CLOSED,
+                startedAt,
+                totalDeadline,
+                lastId -> eventScheduleRepository.findIdsToClose(CLOSABLE_STATUSES, now, lastId, batchPage),
+                scheduleId -> closeSchedule(scheduleId, now));
 
-        for (Long scheduleId : openCandidateIds) {
-            SingleTransitionOutcome outcome = executeInIndependentTransaction(
-                    scheduleId, ScheduleStatus.OPEN, (status) -> openSchedule(scheduleId, now));
-            if (outcome == SingleTransitionOutcome.TRANSITIONED) {
-                openedCount++;
-            } else if (outcome == SingleTransitionOutcome.FAILED) {
-                failedCount++;
-            }
-        }
-
-        for (Long scheduleId : closeCandidateIds) {
-            SingleTransitionOutcome outcome = executeInIndependentTransaction(
-                    scheduleId, ScheduleStatus.CLOSED, (status) -> closeSchedule(scheduleId, now));
-            if (outcome == SingleTransitionOutcome.TRANSITIONED) {
-                closedCount++;
-            } else if (outcome == SingleTransitionOutcome.FAILED) {
-                failedCount++;
-            }
-        }
+        int openedCount = openCounts.transitionedCount();
+        int closedCount = closeCounts.transitionedCount();
+        int failedCount = openCounts.failedCount() + closeCounts.failedCount();
 
         if (openedCount > 0 || closedCount > 0 || failedCount > 0) {
             log.info(
@@ -105,6 +111,70 @@ public class EventScheduleStatusTransitionService {
         }
 
         return new ScheduleStatusTransitionResult(openedCount, closedCount, failedCount);
+    }
+
+    private PhaseTransitionCount transitionPhaseInBatches(
+            ScheduleStatus targetStatus,
+            Instant startedAt,
+            Instant deadline,
+            LongFunction<List<Long>> batchIdFetcher,
+            LongPredicate scheduleTransitionAction) {
+        long lastId = 0L;
+        int transitionedCount = 0;
+        int failedCount = 0;
+
+        while (true) {
+            if (isBudgetExceeded(deadline)) {
+                logBudgetExceeded(targetStatus, lastId, transitionedCount, failedCount, startedAt);
+                break;
+            }
+
+            List<Long> candidateIds = batchIdFetcher.apply(lastId);
+            if (candidateIds.isEmpty()) {
+                break;
+            }
+
+            boolean budgetExceededInBatch = false;
+            for (Long scheduleId : candidateIds) {
+                if (isBudgetExceeded(deadline)) {
+                    logBudgetExceeded(targetStatus, lastId, transitionedCount, failedCount, startedAt);
+                    budgetExceededInBatch = true;
+                    break;
+                }
+                SingleTransitionOutcome outcome = executeInIndependentTransaction(
+                        scheduleId, targetStatus, status -> scheduleTransitionAction.test(scheduleId));
+                if (outcome == SingleTransitionOutcome.TRANSITIONED) {
+                    transitionedCount++;
+                } else if (outcome == SingleTransitionOutcome.FAILED) {
+                    failedCount++;
+                }
+                // 단건 실패로 상태가 바뀌지 않더라도 커서를 전진시켜 무한 루프와 뒤쪽 회차의 지연을 차단합니다.
+                lastId = scheduleId;
+            }
+
+            if (budgetExceededInBatch || candidateIds.size() < batchSize) {
+                break;
+            }
+        }
+
+        return new PhaseTransitionCount(transitionedCount, failedCount);
+    }
+
+    private boolean isBudgetExceeded(Instant deadline) {
+        return !clock.instant().isBefore(deadline);
+    }
+
+    private void logBudgetExceeded(
+            ScheduleStatus targetStatus, long lastId, int processedCount, int failedCount, Instant startedAt) {
+        long elapsedMs = Duration.between(startedAt, clock.instant()).toMillis();
+        log.warn(
+                "회차 상태 자동 전환의 실행 시간 예산을 초과해 남은 대상을 다음 주기로 이월합니다. "
+                        + "targetStatus={}, lastId={}, processedCount={}, failedCount={}, elapsedMs={}",
+                targetStatus,
+                lastId,
+                processedCount,
+                failedCount,
+                elapsedMs);
     }
 
     private boolean openSchedule(Long scheduleId, Instant now) {
@@ -158,6 +228,8 @@ public class EventScheduleStatusTransitionService {
             return SingleTransitionOutcome.FAILED;
         }
     }
+
+    private record PhaseTransitionCount(int transitionedCount, int failedCount) {}
 
     private enum SingleTransitionOutcome {
         TRANSITIONED,
