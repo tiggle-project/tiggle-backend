@@ -29,7 +29,9 @@ public interface OrganizerScheduleControllerDocs {
             description = "소유 주최자가 SCHEDULED 상태 회차의 좌석 등급별 가격과 좌석 배치를 전체 교체 방식으로 일괄 등록합니다.")
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "좌석 배치 일괄 등록 성공 및 등급별 요약 반환"),
-        @ApiResponse(responseCode = "400", description = "빈 목록, 0 이하 가격, 중복 등급명, 중복 좌석 좌표 또는 미정의 등급 참조"),
+        @ApiResponse(
+                responseCode = "400",
+                description = "빈 목록, 등급(20개) 또는 좌석(20,000석) 상한 초과, 0 이하 가격, 중복 등급명, 중복 좌석 좌표 또는 미정의 등급 참조"),
         @ApiResponse(responseCode = "401", description = "인증 실패 또는 유효하지 않은 토큰"),
         @ApiResponse(responseCode = "403", description = "ORGANIZER 권한 없음 또는 타 주최자의 회차"),
         @ApiResponse(responseCode = "404", description = "회차를 찾을 수 없음"),

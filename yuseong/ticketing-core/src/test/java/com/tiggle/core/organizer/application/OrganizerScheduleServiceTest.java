@@ -25,6 +25,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -276,6 +277,79 @@ class OrganizerScheduleServiceTest {
                 .isEqualTo(OrganizerErrorCode.INVALID_SEAT_INPUT);
 
         verifyNoInteractions(eventScheduleRepository, eventRepository, seatGradeRepository, seatRepository);
+    }
+
+    @Test
+    @DisplayName("등급 20개 초과 또는 좌석 20,000석 초과 요청은 DB 조회 없이 각각 400 예외로 거절한다")
+    void rejectsSeatLayoutWhenGradeOrSeatLimitExceededWithoutRepositoryLookup() {
+        List<ReplaceSeatLayoutCommand.GradeInput> tooManyGrades = IntStream.rangeClosed(1, 21)
+                .mapToObj(i -> new ReplaceSeatLayoutCommand.GradeInput("GRADE-" + i, 100_000))
+                .toList();
+        ReplaceSeatLayoutCommand gradeLimitExceeded = new ReplaceSeatLayoutCommand(
+                tooManyGrades, List.of(new ReplaceSeatLayoutCommand.SeatInput("A", "1", "1", "GRADE-1")));
+
+        assertThatThrownBy(
+                        () -> organizerScheduleService.replaceSeatLayout(ORGANIZER_ID, SCHEDULE_ID, gradeLimitExceeded))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(OrganizerErrorCode.INVALID_SEAT_GRADE_INPUT);
+
+        List<ReplaceSeatLayoutCommand.GradeInput> singleGrade =
+                List.of(new ReplaceSeatLayoutCommand.GradeInput("VIP", 150_000));
+        List<ReplaceSeatLayoutCommand.SeatInput> tooManySeats = IntStream.rangeClosed(1, 20_001)
+                .mapToObj(i -> new ReplaceSeatLayoutCommand.SeatInput(
+                        "A", String.valueOf((i - 1) / 100 + 1), String.valueOf((i - 1) % 100 + 1), "VIP"))
+                .toList();
+        ReplaceSeatLayoutCommand seatLimitExceeded = new ReplaceSeatLayoutCommand(singleGrade, tooManySeats);
+
+        assertThatThrownBy(
+                        () -> organizerScheduleService.replaceSeatLayout(ORGANIZER_ID, SCHEDULE_ID, seatLimitExceeded))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(OrganizerErrorCode.INVALID_SEAT_INPUT);
+
+        verifyNoInteractions(eventScheduleRepository, eventRepository, seatGradeRepository, seatRepository);
+    }
+
+    @Test
+    @DisplayName("경계값인 등급 20개와 좌석 20,000석 요청은 정상적으로 일괄 교체된다")
+    void replacesSeatLayoutSuccessfullyAtMaxGradeAndSeatBoundaries() {
+        EventSchedule schedule = createPersistedSchedule();
+        Event event = createPersistedEvent();
+        given(eventScheduleRepository.findByIdWithOptimisticForceIncrement(SCHEDULE_ID))
+                .willReturn(Optional.of(schedule));
+        given(eventRepository.findById(EVENT_ID)).willReturn(Optional.of(event));
+        given(seatGradeRepository.saveAll(anyList())).willAnswer(invocation -> {
+            List<SeatGrade> grades = invocation.getArgument(0);
+            long nextId = 1L;
+            for (SeatGrade grade : grades) {
+                ReflectionTestUtils.setField(grade, "id", nextId++);
+            }
+            return grades;
+        });
+        given(seatRepository.saveAll(anyList())).willAnswer(invocation -> invocation.getArgument(0));
+
+        List<ReplaceSeatLayoutCommand.GradeInput> maxGrades = IntStream.rangeClosed(1, 20)
+                .mapToObj(i -> new ReplaceSeatLayoutCommand.GradeInput("GRADE-" + i, 50_000 + i * 1_000))
+                .toList();
+        List<ReplaceSeatLayoutCommand.SeatInput> maxSeats = IntStream.rangeClosed(1, 20_000)
+                .mapToObj(i -> new ReplaceSeatLayoutCommand.SeatInput(
+                        "A",
+                        String.valueOf((i - 1) / 100 + 1),
+                        String.valueOf((i - 1) % 100 + 1),
+                        "GRADE-" + ((i - 1) % 20 + 1)))
+                .toList();
+        ReplaceSeatLayoutCommand command = new ReplaceSeatLayoutCommand(maxGrades, maxSeats);
+
+        SeatLayoutSummary summary = organizerScheduleService.replaceSeatLayout(ORGANIZER_ID, SCHEDULE_ID, command);
+
+        assertThat(summary.scheduleId()).isEqualTo(SCHEDULE_ID);
+        assertThat(summary.totalSeatCount()).isEqualTo(20_000);
+        assertThat(summary.grades()).hasSize(20);
+        assertThat(summary.grades())
+                .allSatisfy(gradeSummary -> assertThat(gradeSummary.seatCount()).isEqualTo(1_000));
+        verify(seatGradeRepository).saveAll(anyList());
+        verify(seatRepository).saveAll(anyList());
     }
 
     @Test

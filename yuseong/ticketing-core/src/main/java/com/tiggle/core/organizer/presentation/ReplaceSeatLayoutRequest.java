@@ -13,10 +13,18 @@ import java.util.List;
 /** 회차 좌석 배치와 등급별 가격 일괄 교체 요청 본문 DTO입니다. */
 @Schema(description = "좌석 배치 및 등급별 가격 일괄 교체 요청")
 public record ReplaceSeatLayoutRequest(
-        @Schema(description = "좌석 등급 및 가격 목록") @NotEmpty(message = "좌석 등급 목록은 비어 있을 수 없습니다.")
+        @Schema(description = "좌석 등급 및 가격 목록 (최대 20개)")
+        @NotEmpty(message = "좌석 등급 목록은 비어 있을 수 없습니다.")
+        @Size(
+                max = ReplaceSeatLayoutCommand.MAX_GRADES_PER_SCHEDULE,
+                message = "좌석 등급은 최대 " + ReplaceSeatLayoutCommand.MAX_GRADES_PER_SCHEDULE + "개까지 등록할 수 있습니다.")
         List<@NotNull(message = "좌석 등급 항목은 비어 있을 수 없습니다.") @Valid SeatGradeItem> grades,
 
-        @Schema(description = "개별 좌석 배치 목록") @NotEmpty(message = "좌석 목록은 비어 있을 수 없습니다.")
+        @Schema(description = "개별 좌석 배치 목록 (최대 20,000석)")
+        @NotEmpty(message = "좌석 목록은 비어 있을 수 없습니다.")
+        @Size(
+                max = ReplaceSeatLayoutCommand.MAX_SEATS_PER_SCHEDULE,
+                message = "좌석은 최대 " + ReplaceSeatLayoutCommand.MAX_SEATS_PER_SCHEDULE + "석까지 등록할 수 있습니다.")
         List<@NotNull(message = "좌석 항목은 비어 있을 수 없습니다.") @Valid SeatItem> seats) {
 
     public ReplaceSeatLayoutCommand toCommand() {

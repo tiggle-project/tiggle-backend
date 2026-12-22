@@ -144,6 +144,11 @@ public class OrganizerScheduleService {
         if (grades.isEmpty()) {
             throw new BusinessException(OrganizerErrorCode.INVALID_SEAT_GRADE_INPUT, "좌석 등급 목록은 비어 있을 수 없습니다.");
         }
+        if (grades.size() > ReplaceSeatLayoutCommand.MAX_GRADES_PER_SCHEDULE) {
+            throw new BusinessException(
+                    OrganizerErrorCode.INVALID_SEAT_GRADE_INPUT,
+                    "좌석 등급은 최대 " + ReplaceSeatLayoutCommand.MAX_GRADES_PER_SCHEDULE + "개까지 등록할 수 있습니다.");
+        }
 
         Map<String, Integer> normalized = new LinkedHashMap<>();
         for (ReplaceSeatLayoutCommand.GradeInput grade : grades) {
@@ -168,6 +173,11 @@ public class OrganizerScheduleService {
             List<ReplaceSeatLayoutCommand.SeatInput> seats, Set<String> definedGradeNames) {
         if (seats.isEmpty()) {
             throw new BusinessException(OrganizerErrorCode.INVALID_SEAT_INPUT, "좌석 목록은 비어 있을 수 없습니다.");
+        }
+        if (seats.size() > ReplaceSeatLayoutCommand.MAX_SEATS_PER_SCHEDULE) {
+            throw new BusinessException(
+                    OrganizerErrorCode.INVALID_SEAT_INPUT,
+                    "좌석은 최대 " + ReplaceSeatLayoutCommand.MAX_SEATS_PER_SCHEDULE + "석까지 등록할 수 있습니다.");
         }
 
         Set<SeatCoordinate> seenCoordinates = new HashSet<>(seats.size());

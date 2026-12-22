@@ -23,6 +23,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -389,6 +390,55 @@ class OrganizerScheduleIntegrationTest {
         assertThat(emptyListsRes.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
         assertThat(objectMapper.readTree(emptyListsRes.getBody()).path("code").asText())
                 .isEqualTo("COMMON_INVALID_INPUT");
+    }
+
+    @Test
+    @DisplayName("등급 21개 또는 좌석 20,001석 요청은 HTTP 400과 COMMON_INVALID_INPUT 및 errors 필드로 거절한다")
+    void rejectsSeatLayoutExceedingGradeOrSeatLimits() throws Exception {
+        Member organizer = saveOrganizer("org-seat-limit", "org-seat-limit@tiggle.dev", "주최자상한");
+        Event event = saveEvent(organizer.getId());
+        EventSchedule schedule = saveScheduledSchedule(event.getId());
+        String token = issueAccessToken(organizer);
+
+        ReplaceSeatLayoutRequest tooManyGradesRequest = new ReplaceSeatLayoutRequest(
+                IntStream.rangeClosed(1, 21)
+                        .mapToObj(i -> new ReplaceSeatLayoutRequest.SeatGradeItem("GRADE-" + i, 100_000))
+                        .toList(),
+                List.of(new ReplaceSeatLayoutRequest.SeatItem("A", "1", "1", "GRADE-1")));
+        ResponseEntity<String> gradeLimitRes =
+                putSeatLayout(schedule.getId(), objectMapper.writeValueAsString(tooManyGradesRequest), token);
+
+        assertThat(gradeLimitRes.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(gradeLimitRes.getHeaders().getContentType()).isNotNull();
+        assertThat(gradeLimitRes.getHeaders().getContentType().isCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .isTrue();
+        JsonNode gradeLimitJson = objectMapper.readTree(gradeLimitRes.getBody());
+        assertThat(gradeLimitJson.path("code").asText()).isEqualTo("COMMON_INVALID_INPUT");
+        assertThat(gradeLimitJson.path("errors")).isNotEmpty();
+        assertThat(gradeLimitJson.path("errors").findValuesAsText("field")).contains("grades");
+
+        ReplaceSeatLayoutRequest tooManySeatsRequest = new ReplaceSeatLayoutRequest(
+                List.of(new ReplaceSeatLayoutRequest.SeatGradeItem("VIP", 150_000)),
+                IntStream.rangeClosed(1, 20_001)
+                        .mapToObj(i -> new ReplaceSeatLayoutRequest.SeatItem(
+                                "A", String.valueOf((i - 1) / 100 + 1), String.valueOf((i - 1) % 100 + 1), "VIP"))
+                        .toList());
+        ResponseEntity<String> seatLimitRes =
+                putSeatLayout(schedule.getId(), objectMapper.writeValueAsString(tooManySeatsRequest), token);
+
+        assertThat(seatLimitRes.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(seatLimitRes.getHeaders().getContentType()).isNotNull();
+        assertThat(seatLimitRes.getHeaders().getContentType().isCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .isTrue();
+        JsonNode seatLimitJson = objectMapper.readTree(seatLimitRes.getBody());
+        assertThat(seatLimitJson.path("code").asText()).isEqualTo("COMMON_INVALID_INPUT");
+        assertThat(seatLimitJson.path("errors")).isNotEmpty();
+        assertThat(seatLimitJson.path("errors").findValuesAsText("field")).contains("seats");
+
+        assertThat(seatGradeRepository.findByScheduleIdOrderByIdAsc(schedule.getId()))
+                .isEmpty();
+        assertThat(seatRepository.findByScheduleIdOrderByIdAsc(schedule.getId()))
+                .isEmpty();
     }
 
     @Test
