@@ -9,6 +9,7 @@ import com.tiggle.core.organizer.domain.OrganizerErrorCode;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -21,6 +22,8 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 @RequiredArgsConstructor
 public class OrganizerEventImageService {
+
+    private static final String DUPLICATE_OBJECT_KEY_CONSTRAINT = "uq_event_images_object_key";
 
     private final EventRepository eventRepository;
     private final EventImageRepository eventImageRepository;
@@ -124,7 +127,34 @@ public class OrganizerEventImageService {
             });
             return Objects.requireNonNull(saved, "saved EventImage must not be null");
         } catch (DataIntegrityViolationException ex) {
-            throw new BusinessException(OrganizerErrorCode.DUPLICATE_IMAGE_KEY);
+            if (isDuplicateObjectKeyViolation(ex)) {
+                throw new BusinessException(OrganizerErrorCode.DUPLICATE_IMAGE_KEY);
+            }
+            throw ex;
         }
+    }
+
+    // 외래 키나 체크 제약 위반을 중복 키 오류로 오분류하지 않기 위해 원인 체인에서 uq_event_images_object_key만 판별합니다.
+    private boolean isDuplicateObjectKeyViolation(Throwable ex) {
+        Throwable current = ex;
+        while (current != null) {
+            if (current instanceof ConstraintViolationException constraintViolationException) {
+                String constraintName = constraintViolationException.getConstraintName();
+                if (constraintName != null) {
+                    int lastDotIndex = constraintName.lastIndexOf('.');
+                    String unqualifiedName =
+                            lastDotIndex >= 0 ? constraintName.substring(lastDotIndex + 1) : constraintName;
+                    if (DUPLICATE_OBJECT_KEY_CONSTRAINT.equalsIgnoreCase(unqualifiedName)) {
+                        return true;
+                    }
+                }
+            }
+            Throwable next = current.getCause();
+            if (next == current) {
+                break;
+            }
+            current = next;
+        }
+        return false;
     }
 }

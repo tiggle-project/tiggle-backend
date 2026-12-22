@@ -76,16 +76,18 @@ class EventQueryServiceTest {
                 PageRequest.of(0, 20, Sort.by(Sort.Order.desc("createdAt"), Sort.Order.desc("id")));
         Page<Event> page = new PageImpl<>(List.of(first, second), expectedPageable, 2L);
 
+        String thumbKey = "events/1/550e8400-e29b-41d4-a716-446655440001.jpg";
+        String secondKey = "events/1/550e8400-e29b-41d4-a716-446655440002.jpg";
         EventImage thumb = EventImage.builder()
                 .eventId(1L)
-                .objectKey("events/1/1-thumb.jpg")
+                .objectKey(thumbKey)
                 .contentType("image/jpeg")
                 .fileSize(1024L)
                 .currentImageCount(0L)
                 .build();
         EventImage secondImage = EventImage.builder()
                 .eventId(1L)
-                .objectKey("events/1/2-extra.jpg")
+                .objectKey(secondKey)
                 .contentType("image/jpeg")
                 .fileSize(1024L)
                 .currentImageCount(1L)
@@ -95,8 +97,7 @@ class EventQueryServiceTest {
         given(eventSearchRepository.search(condition, expectedPageable)).willReturn(page);
         given(eventImageRepository.findByEventIdInOrderByIdAsc(List.of(1L, 2L)))
                 .willReturn(List.of(thumb, secondImage));
-        given(eventImageUrlResolver.resolve("events/1/1-thumb.jpg"))
-                .willReturn("https://cdn.tiggle.test/events/1/1-thumb.jpg");
+        given(eventImageUrlResolver.resolve(thumbKey)).willReturn("https://cdn.tiggle.test/" + thumbKey);
         given(eventScheduleRepository.findEarliestPerformanceAtByEventIds(List.of(1L, 2L)))
                 .willReturn(List.of(new StubEarliestPerformance(1L, earliestPerformance)));
 
@@ -104,11 +105,11 @@ class EventQueryServiceTest {
 
         assertThat(response.totalElements()).isEqualTo(2L);
         assertThat(response.items()).hasSize(2);
-        assertThat(response.items().get(0).thumbnailUrl()).isEqualTo("https://cdn.tiggle.test/events/1/1-thumb.jpg");
+        assertThat(response.items().get(0).thumbnailUrl()).isEqualTo("https://cdn.tiggle.test/" + thumbKey);
         assertThat(response.items().get(0).earliestPerformanceAt()).isEqualTo(earliestPerformance);
         assertThat(response.items().get(1).thumbnailUrl()).isNull();
         assertThat(response.items().get(1).earliestPerformanceAt()).isNull();
-        verify(eventImageUrlResolver).resolve("events/1/1-thumb.jpg");
+        verify(eventImageUrlResolver).resolve(thumbKey);
     }
 
     @Test
@@ -130,9 +131,10 @@ class EventQueryServiceTest {
     @DisplayName("공개 행사 상세 조회 시 이미지 URL, 회차, 등급별 좌석 수와 총 좌석 수를 조립한다")
     void getsEventDetailWithImagesSchedulesAndSeatGradeCounts() {
         Event event = createEvent(1L, "티글 페스티벌");
+        String posterKey = "events/1/550e8400-e29b-41d4-a716-446655440003.jpg";
         EventImage image = EventImage.builder()
                 .eventId(1L)
-                .objectKey("events/1/poster.jpg")
+                .objectKey(posterKey)
                 .contentType("image/jpeg")
                 .fileSize(1024L)
                 .currentImageCount(0L)
@@ -149,8 +151,7 @@ class EventQueryServiceTest {
 
         given(eventRepository.findById(1L)).willReturn(Optional.of(event));
         given(eventImageRepository.findByEventIdOrderByIdAsc(1L)).willReturn(List.of(image));
-        given(eventImageUrlResolver.resolve("events/1/poster.jpg"))
-                .willReturn("https://cdn.tiggle.test/events/1/poster.jpg");
+        given(eventImageUrlResolver.resolve(posterKey)).willReturn("https://cdn.tiggle.test/" + posterKey);
         given(eventScheduleRepository.findByEventIdOrderByPerformanceAtAsc(1L)).willReturn(List.of(schedule));
         given(seatGradeRepository.findByScheduleIdInOrderByIdAsc(List.of(100L))).willReturn(List.of(vip, rGrade));
         given(seatRepository.countByScheduleIdsAndSeatGrade(List.of(100L)))
@@ -161,7 +162,7 @@ class EventQueryServiceTest {
         assertThat(detail.id()).isEqualTo(1L);
         assertThat(detail.title()).isEqualTo("티글 페스티벌");
         assertThat(detail.images())
-                .containsExactly(new EventDetail.EventImageDetail(11L, "https://cdn.tiggle.test/events/1/poster.jpg"));
+                .containsExactly(new EventDetail.EventImageDetail(11L, "https://cdn.tiggle.test/" + posterKey));
         assertThat(detail.schedules()).hasSize(1);
 
         EventDetail.ScheduleDetail scheduleDetail = detail.schedules().get(0);

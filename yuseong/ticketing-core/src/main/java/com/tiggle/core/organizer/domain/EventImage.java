@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
@@ -32,6 +33,8 @@ public class EventImage extends BaseTimeEntity {
             "image/png", "png",
             "image/webp", "webp");
     private static final int MAX_OBJECT_KEY_LENGTH = 512;
+    private static final Pattern OBJECT_KEY_SUFFIX_PATTERN =
+            Pattern.compile("[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\\.(jpg|png|webp)");
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -91,7 +94,12 @@ public class EventImage extends BaseTimeEntity {
             throw new BusinessException(OrganizerErrorCode.INVALID_IMAGE_KEY);
         }
         String expectedPrefix = "events/" + eventId + "/";
-        if (!objectKey.startsWith(expectedPrefix) || objectKey.length() == expectedPrefix.length()) {
+        if (!objectKey.startsWith(expectedPrefix)) {
+            throw new BusinessException(OrganizerErrorCode.INVALID_IMAGE_KEY);
+        }
+        // 경로 순회, 특수 문자, 비허용 확장자, 대문자 UUID 및 개행 삽입을 차단하기 위해 발급 형식 전체 일치로 검증합니다.
+        String suffix = objectKey.substring(expectedPrefix.length());
+        if (!OBJECT_KEY_SUFFIX_PATTERN.matcher(suffix).matches()) {
             throw new BusinessException(OrganizerErrorCode.INVALID_IMAGE_KEY);
         }
         return objectKey;

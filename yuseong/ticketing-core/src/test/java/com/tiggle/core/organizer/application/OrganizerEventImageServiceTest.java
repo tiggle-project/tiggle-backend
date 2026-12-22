@@ -15,13 +15,17 @@ import com.tiggle.core.organizer.domain.EventImage;
 import com.tiggle.core.organizer.domain.EventImageRepository;
 import com.tiggle.core.organizer.domain.EventRepository;
 import com.tiggle.core.organizer.domain.OrganizerErrorCode;
+import java.sql.SQLException;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Optional;
+import org.hibernate.exception.ConstraintViolationException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -249,9 +253,11 @@ class OrganizerEventImageServiceTest {
         verifyNoInteractions(eventImageStorage);
     }
 
-    @Test
-    @DisplayName("동시 등록으로 DB 유니크 제약 위반이 발생하면 DUPLICATE_IMAGE_KEY로 변환해 거절한다")
-    void convertsUniqueConstraintViolationToDuplicateImageKey() {
+    @ParameterizedTest
+    @ValueSource(
+            strings = {"uq_event_images_object_key", "public.uq_event_images_object_key", "UQ_EVENT_IMAGES_OBJECT_KEY"})
+    @DisplayName("동시 등록으로 uq_event_images_object_key 유니크 제약 위반이 발생하면 DUPLICATE_IMAGE_KEY로 변환해 거절한다")
+    void convertsUniqueConstraintViolationToDuplicateImageKey(String constraintName) {
         Event event = createPersistedEvent();
         given(eventRepository.findById(EVENT_ID)).willReturn(Optional.of(event));
         given(eventRepository.findByIdWithOptimisticForceIncrement(EVENT_ID)).willReturn(Optional.of(event));
@@ -259,13 +265,53 @@ class OrganizerEventImageServiceTest {
         given(eventImageRepository.countByEventId(EVENT_ID)).willReturn(0L);
         given(eventImageStorage.headObject(VALID_OBJECT_KEY))
                 .willReturn(Optional.of(new UploadedImageMetadata("image/png", 1024L)));
+        ConstraintViolationException hibernateException =
+                new ConstraintViolationException("duplicate object_key", new SQLException("duplicate"), constraintName);
         given(eventImageRepository.saveAndFlush(any(EventImage.class)))
-                .willThrow(new DataIntegrityViolationException("uq_event_images_object_key"));
+                .willThrow(new DataIntegrityViolationException("wrapped", new RuntimeException(hibernateException)));
 
         assertThatThrownBy(() -> organizerEventImageService.registerImage(ORGANIZER_ID, EVENT_ID, VALID_OBJECT_KEY))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.DUPLICATE_IMAGE_KEY);
+    }
+
+    @Test
+    @DisplayName("다른 DB 제약 조건 위반은 DUPLICATE_IMAGE_KEY로 변환하지 않고 원래 DataIntegrityViolationException을 전파한다")
+    void propagatesDataIntegrityViolationForOtherConstraint() {
+        Event event = createPersistedEvent();
+        given(eventRepository.findById(EVENT_ID)).willReturn(Optional.of(event));
+        given(eventRepository.findByIdWithOptimisticForceIncrement(EVENT_ID)).willReturn(Optional.of(event));
+        given(eventImageRepository.existsByObjectKey(VALID_OBJECT_KEY)).willReturn(false);
+        given(eventImageRepository.countByEventId(EVENT_ID)).willReturn(0L);
+        given(eventImageStorage.headObject(VALID_OBJECT_KEY))
+                .willReturn(Optional.of(new UploadedImageMetadata("image/png", 1024L)));
+        ConstraintViolationException foreignKeyViolation =
+                new ConstraintViolationException("fk violation", new SQLException("fk"), "fk_event_images_event_id");
+        DataIntegrityViolationException originalException =
+                new DataIntegrityViolationException("fk violation", foreignKeyViolation);
+        given(eventImageRepository.saveAndFlush(any(EventImage.class))).willThrow(originalException);
+
+        assertThatThrownBy(() -> organizerEventImageService.registerImage(ORGANIZER_ID, EVENT_ID, VALID_OBJECT_KEY))
+                .isSameAs(originalException);
+    }
+
+    @Test
+    @DisplayName("ConstraintViolationException이 아닌 원인의 DataIntegrityViolationException은 원래 예외를 그대로 전파한다")
+    void propagatesDataIntegrityViolationWithoutHibernateConstraintViolation() {
+        Event event = createPersistedEvent();
+        given(eventRepository.findById(EVENT_ID)).willReturn(Optional.of(event));
+        given(eventRepository.findByIdWithOptimisticForceIncrement(EVENT_ID)).willReturn(Optional.of(event));
+        given(eventImageRepository.existsByObjectKey(VALID_OBJECT_KEY)).willReturn(false);
+        given(eventImageRepository.countByEventId(EVENT_ID)).willReturn(0L);
+        given(eventImageStorage.headObject(VALID_OBJECT_KEY))
+                .willReturn(Optional.of(new UploadedImageMetadata("image/png", 1024L)));
+        DataIntegrityViolationException originalException =
+                new DataIntegrityViolationException("generic integrity error", new SQLException("not null"));
+        given(eventImageRepository.saveAndFlush(any(EventImage.class))).willThrow(originalException);
+
+        assertThatThrownBy(() -> organizerEventImageService.registerImage(ORGANIZER_ID, EVENT_ID, VALID_OBJECT_KEY))
+                .isSameAs(originalException);
     }
 
     @Test

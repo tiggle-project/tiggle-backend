@@ -11,12 +11,15 @@ import org.junit.jupiter.params.provider.ValueSource;
 
 class EventImageTest {
 
+    private static final String VALID_UUID = "550e8400-e29b-41d4-a716-446655440000";
+    private static final String VALID_OBJECT_KEY = "events/1/" + VALID_UUID + ".png";
+
     @ParameterizedTest
     @ValueSource(strings = {"image/jpeg", "image/png", "image/webp"})
     void 허용된_MIME_타입과_5MB_이하_크기와_5장_미만이면_이미지를_생성한다(String contentType) {
         EventImage image = EventImage.builder()
                 .eventId(1L)
-                .objectKey("events/1/550e8400-e29b-41d4-a716-446655440000.jpg")
+                .objectKey("events/1/" + VALID_UUID + ".jpg")
                 .contentType(contentType)
                 .fileSize(EventImage.MAX_FILE_SIZE_BYTES)
                 .currentImageCount(4L)
@@ -31,7 +34,7 @@ class EventImageTest {
     void 허용되지_않은_MIME_타입은_거절된다() {
         assertThatThrownBy(() -> EventImage.builder()
                         .eventId(1L)
-                        .objectKey("events/1/test.gif")
+                        .objectKey(VALID_OBJECT_KEY)
                         .contentType("image/gif")
                         .fileSize(1024L)
                         .currentImageCount(0L)
@@ -45,7 +48,7 @@ class EventImageTest {
     void 파일_크기가_0_이하이거나_5MB를_초과하면_거절된다() {
         assertThatThrownBy(() -> EventImage.builder()
                         .eventId(1L)
-                        .objectKey("events/1/test.png")
+                        .objectKey(VALID_OBJECT_KEY)
                         .contentType("image/png")
                         .fileSize(0L)
                         .currentImageCount(0L)
@@ -56,7 +59,7 @@ class EventImageTest {
 
         assertThatThrownBy(() -> EventImage.builder()
                         .eventId(1L)
-                        .objectKey("events/1/test.png")
+                        .objectKey(VALID_OBJECT_KEY)
                         .contentType("image/png")
                         .fileSize(EventImage.MAX_FILE_SIZE_BYTES + 1)
                         .currentImageCount(0L)
@@ -70,7 +73,7 @@ class EventImageTest {
     void 행사당_이미지가_이미_5장이라면_추가_등록이_거절된다() {
         assertThatThrownBy(() -> EventImage.builder()
                         .eventId(1L)
-                        .objectKey("events/1/test.png")
+                        .objectKey(VALID_OBJECT_KEY)
                         .contentType("image/png")
                         .fileSize(1024L)
                         .currentImageCount(5L)
@@ -84,7 +87,7 @@ class EventImageTest {
     void 현재_이미지_개수가_누락되면_생성할_수_없다() {
         assertThatThrownBy(() -> EventImage.builder()
                         .eventId(1L)
-                        .objectKey("events/1/test.png")
+                        .objectKey(VALID_OBJECT_KEY)
                         .contentType("image/png")
                         .fileSize(1024L)
                         .build())
@@ -95,7 +98,7 @@ class EventImageTest {
     void 다른_행사의_프리픽스이거나_비어_있는_객체_키는_거절된다() {
         assertThatThrownBy(() -> EventImage.builder()
                         .eventId(1L)
-                        .objectKey("events/2/test.png")
+                        .objectKey("events/2/" + VALID_UUID + ".png")
                         .contentType("image/png")
                         .fileSize(1024L)
                         .currentImageCount(0L)
@@ -111,6 +114,37 @@ class EventImageTest {
                         .fileSize(1024L)
                         .currentImageCount(0L)
                         .build())
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(OrganizerErrorCode.INVALID_IMAGE_KEY);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "events/1/550e8400-e29b-41d4-a716-446655440000.jpg",
+                "events/1/550e8400-e29b-41d4-a716-446655440000.png",
+                "events/1/0190a1b2-c3d4-7e5f-8901-23456789abcd.webp"
+            })
+    void 소문자_UUID와_허용_확장자_형식의_객체_키는_검증을_통과한다(String validKey) {
+        assertThat(EventImage.validateObjectKey(1L, validKey)).isEqualTo(validKey);
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "events/1/../2/550e8400-e29b-41d4-a716-446655440000.png",
+                "events/1//550e8400-e29b-41d4-a716-446655440000.png",
+                "events/1/550e8400-e29b-41d4-a716-446655440000.png?x=1",
+                "events/1/550e8400-e29b-41d4-a716-446655440000.png#fragment",
+                "events/1/550e8400-e29b-41d4-a716-446655440000.html",
+                "events/1/550e8400-e29b-41d4-a716-446655440000.gif",
+                "events/1/550E8400-E29B-41D4-A716-446655440000.png",
+                "events/1/poster.png",
+                "events/1/550e8400-e29b-41d4-a716-446655440000.png\n"
+            })
+    void 경로_순회나_특수문자나_비허용_확장자나_대문자_UUID나_임의_파일명은_거절된다(String invalidKey) {
+        assertThatThrownBy(() -> EventImage.validateObjectKey(1L, invalidKey))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_IMAGE_KEY);

@@ -206,8 +206,10 @@ class EventQueryIntegrationTest {
         Member owner = saveOrganizer("org-detail-1", "org-detail-1@tiggle.dev", "상세주최자");
         Event event = saveEvent(owner.getId(), "2026 티글 라이브", EventCategory.FESTIVAL);
 
-        EventImage firstImage = saveImage(event.getId(), "events/" + event.getId() + "/1-poster.jpg", 0L);
-        EventImage secondImage = saveImage(event.getId(), "events/" + event.getId() + "/2-stage.png", 1L);
+        String firstObjectKey = EventImage.generateObjectKey(event.getId(), "image/jpeg");
+        String secondObjectKey = EventImage.generateObjectKey(event.getId(), "image/png");
+        EventImage firstImage = saveImage(event.getId(), firstObjectKey, 0L);
+        EventImage secondImage = saveImage(event.getId(), secondObjectKey, 1L);
 
         EventSchedule lateSchedule = saveSchedule(event.getId(), BASE_NOW.plusSeconds(86400 * 10));
         EventSchedule earlySchedule = saveSchedule(event.getId(), BASE_NOW.plusSeconds(86400 * 3));
@@ -234,11 +236,9 @@ class EventQueryIntegrationTest {
         JsonNode imagesNode = json.path("images");
         assertThat(imagesNode).hasSize(2);
         assertThat(imagesNode.get(0).path("id").asLong()).isEqualTo(firstImage.getId());
-        assertThat(imagesNode.get(0).path("url").asText())
-                .isEqualTo("https://cdn.tiggle.test/events/" + event.getId() + "/1-poster.jpg");
+        assertThat(imagesNode.get(0).path("url").asText()).isEqualTo("https://cdn.tiggle.test/" + firstObjectKey);
         assertThat(imagesNode.get(1).path("id").asLong()).isEqualTo(secondImage.getId());
-        assertThat(imagesNode.get(1).path("url").asText())
-                .isEqualTo("https://cdn.tiggle.test/events/" + event.getId() + "/2-stage.png");
+        assertThat(imagesNode.get(1).path("url").asText()).isEqualTo("https://cdn.tiggle.test/" + secondObjectKey);
 
         JsonNode schedulesNode = json.path("schedules");
         assertThat(schedulesNode).hasSize(2);

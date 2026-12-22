@@ -20,6 +20,7 @@ import com.tiggle.core.organizer.domain.EventSchedule;
 import com.tiggle.core.organizer.domain.EventScheduleRepository;
 import com.tiggle.core.organizer.domain.SeatGradeRepository;
 import com.tiggle.core.organizer.domain.SeatRepository;
+import com.tiggle.core.organizer.infrastructure.S3Properties;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -51,6 +52,9 @@ import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import software.amazon.awssdk.core.sync.RequestBody;
+import software.amazon.awssdk.services.s3.S3Client;
+import software.amazon.awssdk.services.s3.model.PutObjectRequest;
 
 @ActiveProfiles("test")
 @Import({TestcontainersConfiguration.class, LocalStackTestcontainersConfiguration.class})
@@ -91,6 +95,12 @@ class OrganizerEventImageIntegrationTest {
 
     @Autowired
     private StringRedisTemplate stringRedisTemplate;
+
+    @Autowired
+    private S3Client s3Client;
+
+    @Autowired
+    private S3Properties s3Properties;
 
     @BeforeEach
     void setUp() {
@@ -154,29 +164,46 @@ class OrganizerEventImageIntegrationTest {
     }
 
     @Test
-    @DisplayName("OPEN 또는 CLOSED 회차가 존재하는 행사에도 5장 제한 이내에서 이미지 업로드와 완료 등록이 정상 동작한다")
+    @DisplayName("OPEN 회차와 CLOSED 회차만 존재하는 행사에서도 5장 제한 이내에서 이미지 업로드와 완료 등록이 정상 동작한다")
     void allowsImageUploadWhenEventHasOpenOrClosedSchedule() throws Exception {
         Member organizer = saveOrganizer("org-img-2", "org-img-2@tiggle.dev", "주최자2");
-        Event event = saveEvent(organizer.getId());
+        Event openEvent = saveEvent(organizer.getId());
+        Event closedEvent = saveEvent(organizer.getId());
         Instant base = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-        EventSchedule schedule = EventSchedule.builder()
-                .eventId(event.getId())
+
+        EventSchedule openSchedule = EventSchedule.builder()
+                .eventId(openEvent.getId())
                 .performanceAt(base.plusSeconds(7200))
                 .salesOpenAt(base.plusSeconds(3600))
                 .salesCloseAt(base.plusSeconds(5400))
                 .now(base)
                 .build();
-        schedule.open();
-        eventScheduleRepository.save(schedule);
+        openSchedule.open();
+        eventScheduleRepository.save(openSchedule);
+
+        EventSchedule closedSchedule = EventSchedule.builder()
+                .eventId(closedEvent.getId())
+                .performanceAt(base.plusSeconds(7200))
+                .salesOpenAt(base.plusSeconds(3600))
+                .salesCloseAt(base.plusSeconds(5400))
+                .now(base)
+                .build();
+        closedSchedule.close();
+        eventScheduleRepository.save(closedSchedule);
 
         String token = issueAccessToken(organizer);
-        byte[] payload = "open-event-poster-jpeg".getBytes(StandardCharsets.UTF_8);
 
-        String objectKey = uploadImageAndReturnKey(event.getId(), "image/jpeg", payload, token);
-        ResponseEntity<String> registerResponse = postRegisterImage(event.getId(), objectKey, token);
+        String openObjectKey = uploadImageAndReturnKey(
+                openEvent.getId(), "image/jpeg", "open-event-poster-jpeg".getBytes(StandardCharsets.UTF_8), token);
+        ResponseEntity<String> openRegisterResponse = postRegisterImage(openEvent.getId(), openObjectKey, token);
+        assertThat(openRegisterResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(eventImageRepository.countByEventId(openEvent.getId())).isEqualTo(1L);
 
-        assertThat(registerResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
-        assertThat(eventImageRepository.countByEventId(event.getId())).isEqualTo(1L);
+        String closedObjectKey = uploadImageAndReturnKey(
+                closedEvent.getId(), "image/png", "closed-event-poster-png".getBytes(StandardCharsets.UTF_8), token);
+        ResponseEntity<String> closedRegisterResponse = postRegisterImage(closedEvent.getId(), closedObjectKey, token);
+        assertThat(closedRegisterResponse.getStatusCode()).isEqualTo(HttpStatus.CREATED);
+        assertThat(eventImageRepository.countByEventId(closedEvent.getId())).isEqualTo(1L);
     }
 
     @Test
@@ -260,17 +287,48 @@ class OrganizerEventImageIntegrationTest {
                 .isEqualTo(HttpStatus.CREATED);
 
         ResponseEntity<String> duplicateResponse = postRegisterImage(event.getId(), uploadedKey, token);
-        assertThat(duplicateResponse.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(objectMapper
-                        .readTree(duplicateResponse.getBody())
-                        .path("code")
-                        .asText())
-                .isEqualTo("ORG_DUPLICATE_IMAGE_KEY");
+        assertProblemDetail(duplicateResponse, HttpStatus.CONFLICT, "ORG_DUPLICATE_IMAGE_KEY");
     }
 
     @Test
-    @DisplayName("타 주최자는 403, BUYER는 403, 비인증 사용자는 401, 존재하지 않는 행사는 404를 반환한다")
-    void enforcesAuthorizationAndNotFound() {
+    @DisplayName("경로 순회나 비허용 확장자 키로 완료 등록을 호출하면 400 ORG_INVALID_IMAGE_KEY ProblemDetail을 반환한다")
+    void rejectsPathTraversalAndDisallowedExtensionKeys() throws Exception {
+        Member organizer = saveOrganizer("org-img-4b", "org-img-4b@tiggle.dev", "주최자4b");
+        Event event = saveEvent(organizer.getId());
+        String token = issueAccessToken(organizer);
+
+        String pathTraversalKey = "events/" + event.getId() + "/../999/550e8400-e29b-41d4-a716-446655440000.png";
+        ResponseEntity<String> traversalResponse = postRegisterImage(event.getId(), pathTraversalKey, token);
+        assertProblemDetail(traversalResponse, HttpStatus.BAD_REQUEST, "ORG_INVALID_IMAGE_KEY");
+
+        String disallowedExtensionKey = "events/" + event.getId() + "/550e8400-e29b-41d4-a716-446655440000.html";
+        ResponseEntity<String> disallowedExtensionResponse =
+                postRegisterImage(event.getId(), disallowedExtensionKey, token);
+        assertProblemDetail(disallowedExtensionResponse, HttpStatus.BAD_REQUEST, "ORG_INVALID_IMAGE_KEY");
+    }
+
+    @Test
+    @DisplayName("LocalStack에 허용 외 Content-Type이나 5MB 초과 파일이 직접 업로드되면 HeadObject 교차 검증에서 400으로 거절한다")
+    void rejectsTamperedS3ObjectOnHeadObjectCrossValidation() throws Exception {
+        Member organizer = saveOrganizer("org-img-4c", "org-img-4c@tiggle.dev", "주최자4c");
+        Event event = saveEvent(organizer.getId());
+        String token = issueAccessToken(organizer);
+
+        String tamperedTypeKey = EventImage.generateObjectKey(event.getId(), "image/png");
+        putObjectDirectly(tamperedTypeKey, "application/pdf", "not-an-image".getBytes(StandardCharsets.UTF_8));
+        ResponseEntity<String> invalidTypeResponse = postRegisterImage(event.getId(), tamperedTypeKey, token);
+        assertProblemDetail(invalidTypeResponse, HttpStatus.BAD_REQUEST, "ORG_INVALID_IMAGE_TYPE");
+
+        String oversizedKey = EventImage.generateObjectKey(event.getId(), "image/png");
+        byte[] oversizedPayload = new byte[(int) (EventImage.MAX_FILE_SIZE_BYTES + 1)];
+        putObjectDirectly(oversizedKey, "image/png", oversizedPayload);
+        ResponseEntity<String> oversizedResponse = postRegisterImage(event.getId(), oversizedKey, token);
+        assertProblemDetail(oversizedResponse, HttpStatus.BAD_REQUEST, "ORG_INVALID_IMAGE_SIZE");
+    }
+
+    @Test
+    @DisplayName("타 주최자는 403, BUYER는 403, 비인증 사용자는 401, 존재하지 않는 행사는 404 ProblemDetail과 에러 코드를 반환한다")
+    void enforcesAuthorizationAndNotFound() throws Exception {
         Member owner = saveOrganizer("org-img-5a", "org-img-5a@tiggle.dev", "소유자");
         Member otherOrganizer = saveOrganizer("org-img-5b", "org-img-5b@tiggle.dev", "타주최자");
         Member buyer = saveBuyer("buyer-img-5", "buyer-img-5@tiggle.dev", "구매자");
@@ -281,29 +339,39 @@ class OrganizerEventImageIntegrationTest {
         String buyerToken = issueAccessToken(buyer);
         String objectKey = EventImage.generateObjectKey(event.getId(), "image/png");
 
-        assertThat(postPresignedUrl(event.getId(), "image/png", 1024L, otherOrganizerToken)
-                        .getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(postRegisterImage(event.getId(), objectKey, otherOrganizerToken)
-                        .getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertProblemDetail(
+                postPresignedUrl(event.getId(), "image/png", 1024L, otherOrganizerToken),
+                HttpStatus.FORBIDDEN,
+                "ORG_EVENT_FORBIDDEN");
+        assertProblemDetail(
+                postRegisterImage(event.getId(), objectKey, otherOrganizerToken),
+                HttpStatus.FORBIDDEN,
+                "ORG_EVENT_FORBIDDEN");
 
-        assertThat(postPresignedUrl(event.getId(), "image/png", 1024L, buyerToken)
-                        .getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
-        assertThat(postRegisterImage(event.getId(), objectKey, buyerToken).getStatusCode())
-                .isEqualTo(HttpStatus.FORBIDDEN);
+        assertProblemDetail(
+                postPresignedUrl(event.getId(), "image/png", 1024L, buyerToken),
+                HttpStatus.FORBIDDEN,
+                "AUTH_ACCESS_DENIED");
+        assertProblemDetail(
+                postRegisterImage(event.getId(), objectKey, buyerToken), HttpStatus.FORBIDDEN, "AUTH_ACCESS_DENIED");
 
-        assertThat(postPresignedUrl(event.getId(), "image/png", 1024L, null).getStatusCode())
-                .isEqualTo(HttpStatus.UNAUTHORIZED);
-        assertThat(postRegisterImage(event.getId(), objectKey, null).getStatusCode())
-                .isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertProblemDetail(
+                postPresignedUrl(event.getId(), "image/png", 1024L, null),
+                HttpStatus.UNAUTHORIZED,
+                "AUTH_AUTHENTICATION_REQUIRED");
+        assertProblemDetail(
+                postRegisterImage(event.getId(), objectKey, null),
+                HttpStatus.UNAUTHORIZED,
+                "AUTH_AUTHENTICATION_REQUIRED");
 
-        assertThat(postPresignedUrl(999_999L, "image/png", 1024L, ownerToken).getStatusCode())
-                .isEqualTo(HttpStatus.NOT_FOUND);
-        assertThat(postRegisterImage(999_999L, EventImage.generateObjectKey(999_999L, "image/png"), ownerToken)
-                        .getStatusCode())
-                .isEqualTo(HttpStatus.NOT_FOUND);
+        assertProblemDetail(
+                postPresignedUrl(999_999L, "image/png", 1024L, ownerToken),
+                HttpStatus.NOT_FOUND,
+                "ORG_EVENT_NOT_FOUND");
+        assertProblemDetail(
+                postRegisterImage(999_999L, EventImage.generateObjectKey(999_999L, "image/png"), ownerToken),
+                HttpStatus.NOT_FOUND,
+                "ORG_EVENT_NOT_FOUND");
     }
 
     @Test
@@ -343,11 +411,27 @@ class OrganizerEventImageIntegrationTest {
             readyLatch.await();
             startLatch.countDown();
 
-            List<HttpStatus> statuses = List.of(
-                    HttpStatus.valueOf(future1.get().getStatusCode().value()),
-                    HttpStatus.valueOf(future2.get().getStatusCode().value()));
+            List<ResponseEntity<String>> responses = List.of(future1.get(), future2.get());
+            List<HttpStatus> statuses = responses.stream()
+                    .map(response -> HttpStatus.valueOf(response.getStatusCode().value()))
+                    .toList();
 
             assertThat(statuses).containsExactlyInAnyOrder(HttpStatus.CREATED, HttpStatus.CONFLICT);
+            ResponseEntity<String> conflictResponse = responses.stream()
+                    .filter(response -> response.getStatusCode().value() == HttpStatus.CONFLICT.value())
+                    .findFirst()
+                    .orElseThrow();
+            assertThat(conflictResponse.getHeaders().getContentType()).isNotNull();
+            assertThat(conflictResponse
+                            .getHeaders()
+                            .getContentType()
+                            .isCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .isTrue();
+            assertThat(objectMapper
+                            .readTree(conflictResponse.getBody())
+                            .path("code")
+                            .asText())
+                    .isIn("ORG_EVENT_IMAGE_LIMIT_EXCEEDED", "COMMON_CONFLICT");
             assertThat(eventImageRepository.countByEventId(event.getId())).isEqualTo(5L);
         } finally {
             executor.shutdownNow();
@@ -375,6 +459,26 @@ class OrganizerEventImageIntegrationTest {
                     assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CREATED);
                 }))
                 .isInstanceOf(ObjectOptimisticLockingFailureException.class);
+    }
+
+    private void putObjectDirectly(String objectKey, String contentType, byte[] payload) {
+        s3Client.putObject(
+                PutObjectRequest.builder()
+                        .bucket(s3Properties.bucket())
+                        .key(objectKey)
+                        .contentType(contentType)
+                        .build(),
+                RequestBody.fromBytes(payload));
+    }
+
+    private void assertProblemDetail(ResponseEntity<String> response, HttpStatus expectedStatus, String expectedCode)
+            throws Exception {
+        assertThat(response.getStatusCode()).isEqualTo(expectedStatus);
+        assertThat(response.getHeaders().getContentType()).isNotNull();
+        assertThat(response.getHeaders().getContentType().isCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .isTrue();
+        assertThat(objectMapper.readTree(response.getBody()).path("code").asText())
+                .isEqualTo(expectedCode);
     }
 
     private String uploadImageAndReturnKey(Long eventId, String contentType, byte[] payload, String token)

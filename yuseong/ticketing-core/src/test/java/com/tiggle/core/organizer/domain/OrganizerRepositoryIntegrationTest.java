@@ -77,7 +77,7 @@ class OrganizerRepositoryIntegrationTest {
 
         EventImage image = eventImageRepository.saveAndFlush(EventImage.builder()
                 .eventId(event.getId())
-                .objectKey("events/" + event.getId() + "/poster.webp")
+                .objectKey(EventImage.generateObjectKey(event.getId(), "image/webp"))
                 .contentType("image/webp")
                 .fileSize(204800L)
                 .currentImageCount(0L)
@@ -160,7 +160,7 @@ class OrganizerRepositoryIntegrationTest {
     @Test
     void 중복_object_key를_저장하면_DB_유니크_제약으로_실패한다() {
         Event event = saveEvent("전시회", "미술관", EventCategory.EXHIBITION);
-        String duplicateKey = "events/" + event.getId() + "/duplicate.png";
+        String duplicateKey = EventImage.generateObjectKey(event.getId(), "image/png");
 
         eventImageRepository.saveAndFlush(EventImage.builder()
                 .eventId(event.getId())

@@ -78,8 +78,10 @@ class EventSearchIntegrationTest {
         Event first = saveEvent("첫 번째 콘서트", EventCategory.CONCERT);
         Event second = saveEvent("두 번째 전시", EventCategory.EXHIBITION);
 
-        saveImage(first.getId(), "events/" + first.getId() + "/1-thumb.jpg", 0L);
-        saveImage(first.getId(), "events/" + first.getId() + "/2-detail.jpg", 1L);
+        String firstObjectKey = EventImage.generateObjectKey(first.getId(), "image/jpeg");
+        String secondObjectKey = EventImage.generateObjectKey(first.getId(), "image/jpeg");
+        saveImage(first.getId(), firstObjectKey, 0L);
+        saveImage(first.getId(), secondObjectKey, 1L);
 
         Instant earlyPerf = Instant.parse("2026-12-10T10:00:00Z");
         Instant latePerf = Instant.parse("2026-12-20T10:00:00Z");
@@ -107,8 +109,7 @@ class EventSearchIntegrationTest {
 
         JsonNode firstItem = items.get(1);
         assertThat(firstItem.path("id").asLong()).isEqualTo(first.getId());
-        assertThat(firstItem.path("thumbnailUrl").asText())
-                .isEqualTo("https://cdn.tiggle.test/events/" + first.getId() + "/1-thumb.jpg");
+        assertThat(firstItem.path("thumbnailUrl").asText()).isEqualTo("https://cdn.tiggle.test/" + firstObjectKey);
         assertThat(firstItem.path("earliestPerformanceAt").asText()).isEqualTo(earlyPerf.toString());
     }
 
