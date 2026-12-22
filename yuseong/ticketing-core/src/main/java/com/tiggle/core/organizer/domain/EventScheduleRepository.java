@@ -5,6 +5,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -33,20 +34,21 @@ public interface EventScheduleRepository extends JpaRepository<EventSchedule, Lo
     @Query("SELECT es FROM EventSchedule es WHERE es.id = :scheduleId")
     Optional<EventSchedule> findByIdWithOptimisticForceIncrement(@Param("scheduleId") Long scheduleId);
 
-    /** 회차마다 독립된 트랜잭션으로 예매를 자동으로 오픈하기 위해 오픈 시각이 도래하고 마감 전인 SCHEDULED 회차의 ID 목록을 조회합니다. */
+    /** 회차마다 독립된 트랜잭션으로 예매를 자동으로 오픈하기 위해 오픈 시각이 도래하고 마감 전인 SCHEDULED 회차의 ID 목록을 배치 상한만큼 조회합니다. */
     @Query("SELECT es.id FROM EventSchedule es "
             + "WHERE es.status = :status "
             + "AND es.salesOpenAt <= :now "
             + "AND es.salesCloseAt > :now "
             + "ORDER BY es.salesOpenAt ASC, es.id ASC")
-    List<Long> findIdsToOpen(@Param("status") ScheduleStatus status, @Param("now") Instant now);
+    List<Long> findIdsToOpen(@Param("status") ScheduleStatus status, @Param("now") Instant now, Pageable pageable);
 
-    /** 회차마다 독립된 트랜잭션으로 예매를 자동으로 마감하기 위해 마감 시각이 도래한 SCHEDULED 또는 OPEN 회차의 ID 목록을 조회합니다. */
+    /** 회차마다 독립된 트랜잭션으로 예매를 자동으로 마감하기 위해 마감 시각이 도래한 SCHEDULED 또는 OPEN 회차의 ID 목록을 배치 상한만큼 조회합니다. */
     @Query("SELECT es.id FROM EventSchedule es "
             + "WHERE es.status IN :statuses "
             + "AND es.salesCloseAt <= :now "
             + "ORDER BY es.salesCloseAt ASC, es.id ASC")
-    List<Long> findIdsToClose(@Param("statuses") Collection<ScheduleStatus> statuses, @Param("now") Instant now);
+    List<Long> findIdsToClose(
+            @Param("statuses") Collection<ScheduleStatus> statuses, @Param("now") Instant now, Pageable pageable);
 
     /** 행사별 가장 빠른 공연 일시 집계 프로젝션입니다. */
     interface EventEarliestPerformance {

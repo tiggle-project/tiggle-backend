@@ -58,8 +58,9 @@ public class OrganizerEventCommandService {
             throw new BusinessException(OrganizerErrorCode.INVALID_EVENT_INPUT, "수정할 항목을 하나 이상 입력해야 합니다.");
         }
 
+        // 스케줄러가 예매를 오픈하는 작업과의 TOCTOU 경합을 차단하기 위해 Event의 @Version을 강제 증가시키며 조회합니다.
         Event event = eventRepository
-                .findById(eventId)
+                .findByIdWithOptimisticForceIncrement(eventId)
                 .orElseThrow(() -> new BusinessException(OrganizerErrorCode.EVENT_NOT_FOUND));
         event.validateOwner(organizerId);
 

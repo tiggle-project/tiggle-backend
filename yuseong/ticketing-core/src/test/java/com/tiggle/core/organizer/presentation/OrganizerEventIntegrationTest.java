@@ -10,11 +10,16 @@ import com.tiggle.core.auth.application.AuthTokenService;
 import com.tiggle.core.auth.domain.Member;
 import com.tiggle.core.auth.domain.MemberRepository;
 import com.tiggle.core.auth.domain.SocialProvider;
+import com.tiggle.core.organizer.application.EventScheduleStatusTransitionService;
+import com.tiggle.core.organizer.application.OrganizerEventCommandService;
+import com.tiggle.core.organizer.application.ScheduleStatusTransitionResult;
+import com.tiggle.core.organizer.application.UpdateEventCommand;
 import com.tiggle.core.organizer.domain.Event;
 import com.tiggle.core.organizer.domain.EventCategory;
 import com.tiggle.core.organizer.domain.EventRepository;
 import com.tiggle.core.organizer.domain.EventSchedule;
 import com.tiggle.core.organizer.domain.EventScheduleRepository;
+import com.tiggle.core.organizer.domain.ScheduleStatus;
 import java.time.Instant;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -60,6 +65,12 @@ class OrganizerEventIntegrationTest {
 
     @Autowired
     private EventScheduleRepository eventScheduleRepository;
+
+    @Autowired
+    private OrganizerEventCommandService organizerEventCommandService;
+
+    @Autowired
+    private EventScheduleStatusTransitionService transitionService;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
@@ -309,7 +320,37 @@ class OrganizerEventIntegrationTest {
 
         Event reloaded = eventRepository.findById(saved.getId()).orElseThrow();
         assertThat(reloaded.getTitle()).isEqualTo("선행 수정");
-        assertThat(reloaded.getVersion()).isEqualTo(1L);
+        assertThat(reloaded.getVersion()).isGreaterThan(saved.getVersion());
+    }
+
+    @Test
+    @DisplayName("행사 수정 도중 스케줄러가 회차를 OPEN으로 먼저 커밋하면 같은 Event의 @Version 충돌로 수정이 롤백된다")
+    void rejectsEventUpdateWhenScheduleOpensConcurrentlyDuringUpdateTransaction() {
+        Member organizer = saveOrganizer("org-toctou-1", "org-toctou-1@tiggle.dev", "주최자");
+        Event savedEvent = saveEvent(organizer.getId());
+        EventSchedule savedSchedule = eventScheduleRepository.save(createScheduledSchedule(savedEvent.getId()));
+        Instant openTime = savedSchedule.getSalesOpenAt();
+
+        TransactionTemplate outerTx = new TransactionTemplate(transactionManager);
+
+        assertThatThrownBy(() -> outerTx.executeWithoutResult(status -> {
+                    organizerEventCommandService.updateEvent(
+                            organizer.getId(),
+                            savedEvent.getId(),
+                            new UpdateEventCommand("예매 오픈과 경합한 수정 제목", null, null, null));
+
+                    ScheduleStatusTransitionResult transitionResult =
+                            transitionService.transitionDueSchedules(openTime);
+                    assertThat(transitionResult).isEqualTo(new ScheduleStatusTransitionResult(1, 0, 0));
+                }))
+                .isInstanceOf(ObjectOptimisticLockingFailureException.class);
+
+        Event reloadedEvent = eventRepository.findById(savedEvent.getId()).orElseThrow();
+        EventSchedule reloadedSchedule =
+                eventScheduleRepository.findById(savedSchedule.getId()).orElseThrow();
+        assertThat(reloadedSchedule.getStatus()).isEqualTo(ScheduleStatus.OPEN);
+        assertThat(reloadedEvent.getTitle()).isEqualTo("원래 콘서트");
+        assertThat(reloadedEvent.getVersion()).isEqualTo(1L);
     }
 
     private Member saveBuyer(String providerId, String email, String name) {

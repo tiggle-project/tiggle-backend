@@ -34,3 +34,4 @@ tiggle:
   scheduler:
     schedule-status:
       cron: "-"
+      lock-at-least-for: PT30S

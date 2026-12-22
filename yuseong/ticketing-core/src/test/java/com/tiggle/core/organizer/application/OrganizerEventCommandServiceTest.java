@@ -77,7 +77,7 @@ class OrganizerEventCommandServiceTest {
     @Test
     @DisplayName("존재하지 않는 행사 수정 요청 시 EVENT_NOT_FOUND 예외를 던진다")
     void rejectsUpdateWhenEventDoesNotExist() {
-        given(eventRepository.findById(EVENT_ID)).willReturn(Optional.empty());
+        given(eventRepository.findByIdWithOptimisticForceIncrement(EVENT_ID)).willReturn(Optional.empty());
         UpdateEventCommand command = new UpdateEventCommand("수정 제목", null, null, null);
 
         assertThatThrownBy(() -> organizerEventCommandService.updateEvent(ORGANIZER_ID, EVENT_ID, command))
@@ -92,7 +92,7 @@ class OrganizerEventCommandServiceTest {
     @DisplayName("다른 주최자가 행사 수정을 시도하면 회차 조회 없이 EVENT_FORBIDDEN 예외를 던진다")
     void rejectsUpdateByOtherOrganizerWithoutScheduleLookup() {
         Event event = createPersistedEvent();
-        given(eventRepository.findById(EVENT_ID)).willReturn(Optional.of(event));
+        given(eventRepository.findByIdWithOptimisticForceIncrement(EVENT_ID)).willReturn(Optional.of(event));
         UpdateEventCommand command = new UpdateEventCommand("수정 제목", null, null, null);
 
         assertThatThrownBy(() -> organizerEventCommandService.updateEvent(OTHER_ORGANIZER_ID, EVENT_ID, command))
@@ -107,7 +107,7 @@ class OrganizerEventCommandServiceTest {
     @DisplayName("OPEN 또는 CLOSED 회차가 하나라도 존재하면 소유 주최자라도 EVENT_NOT_MODIFIABLE 예외로 수정을 차단한다")
     void rejectsUpdateWhenOpenedOrClosedScheduleExists() {
         Event event = createPersistedEvent();
-        given(eventRepository.findById(EVENT_ID)).willReturn(Optional.of(event));
+        given(eventRepository.findByIdWithOptimisticForceIncrement(EVENT_ID)).willReturn(Optional.of(event));
         given(eventScheduleRepository.existsByEventIdAndStatusIn(
                         EVENT_ID, List.of(ScheduleStatus.OPEN, ScheduleStatus.CLOSED)))
                 .willReturn(true);
@@ -125,7 +125,7 @@ class OrganizerEventCommandServiceTest {
     @DisplayName("OPEN이나 CLOSED 회차가 없으면 전달된 필드만 갱신하고 null 필드는 기존 값을 유지한다")
     void updatesOnlyProvidedFieldsWhenModifiable() {
         Event event = createPersistedEvent();
-        given(eventRepository.findById(EVENT_ID)).willReturn(Optional.of(event));
+        given(eventRepository.findByIdWithOptimisticForceIncrement(EVENT_ID)).willReturn(Optional.of(event));
         given(eventScheduleRepository.existsByEventIdAndStatusIn(
                         EVENT_ID, List.of(ScheduleStatus.OPEN, ScheduleStatus.CLOSED)))
                 .willReturn(false);

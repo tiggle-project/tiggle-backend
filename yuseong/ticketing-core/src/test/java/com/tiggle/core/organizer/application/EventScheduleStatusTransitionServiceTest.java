@@ -3,9 +3,14 @@ package com.tiggle.core.organizer.application;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 
+import com.tiggle.core.organizer.domain.Event;
+import com.tiggle.core.organizer.domain.EventCategory;
+import com.tiggle.core.organizer.domain.EventRepository;
 import com.tiggle.core.organizer.domain.EventSchedule;
 import com.tiggle.core.organizer.domain.EventScheduleRepository;
 import com.tiggle.core.organizer.domain.ScheduleStatus;
@@ -21,19 +26,28 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.SimpleTransactionStatus;
-import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @ExtendWith(MockitoExtension.class)
 class EventScheduleStatusTransitionServiceTest {
 
     private static final Instant FIXED_NOW = Instant.parse("2026-12-21T12:00:00Z");
+    private static final Long EVENT_ID = 100L;
+    private static final Pageable DEFAULT_BATCH_PAGE =
+            PageRequest.of(0, EventScheduleStatusTransitionService.DEFAULT_BATCH_SIZE);
     private static final List<ScheduleStatus> CLOSABLE_STATUSES =
             List.of(ScheduleStatus.SCHEDULED, ScheduleStatus.OPEN);
+
+    @Mock
+    private EventRepository eventRepository;
 
     @Mock
     private EventScheduleRepository eventScheduleRepository;
@@ -42,20 +56,18 @@ class EventScheduleStatusTransitionServiceTest {
 
     @BeforeEach
     void setUp() {
-        TransactionTemplate immediateTransactionTemplate = new TransactionTemplate() {
-            @Override
-            public <T> T execute(TransactionCallback<T> action) {
-                TransactionStatus status = new SimpleTransactionStatus();
-                return action.doInTransaction(status);
-            }
-        };
         service = new EventScheduleStatusTransitionService(
-                eventScheduleRepository, immediateTransactionTemplate, Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+                eventRepository,
+                eventScheduleRepository,
+                createNoOpTransactionManager(),
+                Clock.fixed(FIXED_NOW, ZoneOffset.UTC),
+                EventScheduleStatusTransitionService.DEFAULT_BATCH_SIZE);
     }
 
     @Test
-    @DisplayName("현재 시각이 예매 오픈 시각 이상이고 마감 시각 미만인 SCHEDULED 회차(salesOpenAt == now 포함)는 OPEN으로 전환된다")
+    @DisplayName("현재 시각이 예매 오픈 시각 이상이고 마감 시각 미만인 SCHEDULED 회차(salesOpenAt == now 포함)는 부모 Event 낙관적 락을 걸고 OPEN으로 전환된다")
     void opensScheduledSchedulesAtOrAfterSalesOpenAt() {
+        Event event = createEvent(EVENT_ID);
         EventSchedule exactBoundary = createSchedule(
                 1L, FIXED_NOW.minusSeconds(3600), FIXED_NOW, FIXED_NOW.plusSeconds(3600), FIXED_NOW.plusSeconds(7200));
         EventSchedule pastOpen = createSchedule(
@@ -65,18 +77,20 @@ class EventScheduleStatusTransitionServiceTest {
                 FIXED_NOW.plusSeconds(3600),
                 FIXED_NOW.plusSeconds(7200));
 
-        given(eventScheduleRepository.findIdsToOpen(ScheduleStatus.SCHEDULED, FIXED_NOW))
+        given(eventScheduleRepository.findIdsToOpen(ScheduleStatus.SCHEDULED, FIXED_NOW, DEFAULT_BATCH_PAGE))
                 .willReturn(List.of(1L, 2L));
-        given(eventScheduleRepository.findIdsToClose(eq(CLOSABLE_STATUSES), eq(FIXED_NOW)))
+        given(eventScheduleRepository.findIdsToClose(eq(CLOSABLE_STATUSES), eq(FIXED_NOW), eq(DEFAULT_BATCH_PAGE)))
                 .willReturn(List.of());
         given(eventScheduleRepository.findById(1L)).willReturn(Optional.of(exactBoundary));
         given(eventScheduleRepository.findById(2L)).willReturn(Optional.of(pastOpen));
+        given(eventRepository.findByIdWithOptimisticForceIncrement(EVENT_ID)).willReturn(Optional.of(event));
 
         ScheduleStatusTransitionResult result = service.transitionDueSchedules();
 
         assertThat(result).isEqualTo(new ScheduleStatusTransitionResult(2, 0, 0));
         assertThat(exactBoundary.getStatus()).isEqualTo(ScheduleStatus.OPEN);
         assertThat(pastOpen.getStatus()).isEqualTo(ScheduleStatus.OPEN);
+        verify(eventRepository, times(2)).findByIdWithOptimisticForceIncrement(EVENT_ID);
     }
 
     @Test
@@ -97,9 +111,9 @@ class EventScheduleStatusTransitionServiceTest {
                 FIXED_NOW.plusSeconds(3600));
         pastClose.open();
 
-        given(eventScheduleRepository.findIdsToOpen(ScheduleStatus.SCHEDULED, FIXED_NOW))
+        given(eventScheduleRepository.findIdsToOpen(ScheduleStatus.SCHEDULED, FIXED_NOW, DEFAULT_BATCH_PAGE))
                 .willReturn(List.of());
-        given(eventScheduleRepository.findIdsToClose(eq(CLOSABLE_STATUSES), eq(FIXED_NOW)))
+        given(eventScheduleRepository.findIdsToClose(eq(CLOSABLE_STATUSES), eq(FIXED_NOW), eq(DEFAULT_BATCH_PAGE)))
                 .willReturn(List.of(10L, 11L));
         given(eventScheduleRepository.findById(10L)).willReturn(Optional.of(exactBoundary));
         given(eventScheduleRepository.findById(11L)).willReturn(Optional.of(pastClose));
@@ -121,9 +135,9 @@ class EventScheduleStatusTransitionServiceTest {
                 FIXED_NOW.minusSeconds(10),
                 FIXED_NOW.plusSeconds(3600));
 
-        given(eventScheduleRepository.findIdsToOpen(ScheduleStatus.SCHEDULED, FIXED_NOW))
+        given(eventScheduleRepository.findIdsToOpen(ScheduleStatus.SCHEDULED, FIXED_NOW, DEFAULT_BATCH_PAGE))
                 .willReturn(List.of());
-        given(eventScheduleRepository.findIdsToClose(eq(CLOSABLE_STATUSES), eq(FIXED_NOW)))
+        given(eventScheduleRepository.findIdsToClose(eq(CLOSABLE_STATUSES), eq(FIXED_NOW), eq(DEFAULT_BATCH_PAGE)))
                 .willReturn(List.of(20L));
         given(eventScheduleRepository.findById(20L)).willReturn(Optional.of(delayedScheduled));
 
@@ -150,9 +164,9 @@ class EventScheduleStatusTransitionServiceTest {
                 FIXED_NOW.plusSeconds(3600));
         alreadyClosed.close();
 
-        given(eventScheduleRepository.findIdsToOpen(ScheduleStatus.SCHEDULED, FIXED_NOW))
+        given(eventScheduleRepository.findIdsToOpen(ScheduleStatus.SCHEDULED, FIXED_NOW, DEFAULT_BATCH_PAGE))
                 .willReturn(List.of(30L));
-        given(eventScheduleRepository.findIdsToClose(eq(CLOSABLE_STATUSES), eq(FIXED_NOW)))
+        given(eventScheduleRepository.findIdsToClose(eq(CLOSABLE_STATUSES), eq(FIXED_NOW), eq(DEFAULT_BATCH_PAGE)))
                 .willReturn(List.of(31L));
         given(eventScheduleRepository.findById(30L)).willReturn(Optional.of(futureSchedule));
         given(eventScheduleRepository.findById(31L)).willReturn(Optional.of(alreadyClosed));
@@ -162,13 +176,15 @@ class EventScheduleStatusTransitionServiceTest {
         assertThat(result).isEqualTo(new ScheduleStatusTransitionResult(0, 0, 0));
         assertThat(futureSchedule.getStatus()).isEqualTo(ScheduleStatus.SCHEDULED);
         assertThat(alreadyClosed.getStatus()).isEqualTo(ScheduleStatus.CLOSED);
-        verify(eventScheduleRepository).findIdsToClose(eq(CLOSABLE_STATUSES), eq(FIXED_NOW));
+        verify(eventScheduleRepository).findIdsToClose(eq(CLOSABLE_STATUSES), eq(FIXED_NOW), eq(DEFAULT_BATCH_PAGE));
+        verifyNoInteractions(eventRepository);
         verifyNoMoreInteractions(eventScheduleRepository);
     }
 
     @Test
-    @DisplayName("한 회차에서 낙관적 락 충돌이 발생해도 해당 회차만 실패로 집계하고 나머지 회차 전환은 계속 진행한다")
+    @DisplayName("한 회차에서 부모 Event 낙관적 락 충돌이 발생해도 해당 회차만 실패로 집계하고 나머지 회차 전환은 계속 진행한다")
     void isolatesOptimisticLockConflictPerSchedule() {
+        Event event = createEvent(EVENT_ID);
         EventSchedule conflictingSchedule = createSchedule(
                 40L, FIXED_NOW.minusSeconds(3600), FIXED_NOW, FIXED_NOW.plusSeconds(3600), FIXED_NOW.plusSeconds(7200));
         EventSchedule healthyOpenSchedule = createSchedule(
@@ -181,40 +197,97 @@ class EventScheduleStatusTransitionServiceTest {
                 FIXED_NOW.plusSeconds(3600));
         healthyCloseSchedule.open();
 
-        AtomicInteger txAttempts = new AtomicInteger();
-        TransactionTemplate conflictOnFirstTransactionTemplate = new TransactionTemplate() {
+        AtomicInteger commitAttempts = new AtomicInteger();
+        PlatformTransactionManager conflictOnFirstCommit = new PlatformTransactionManager() {
             @Override
-            public <T> T execute(TransactionCallback<T> action) {
-                int attempt = txAttempts.incrementAndGet();
-                T result = action.doInTransaction(new SimpleTransactionStatus());
-                if (attempt == 1) {
-                    throw new ObjectOptimisticLockingFailureException(EventSchedule.class, 40L);
-                }
-                return result;
+            public TransactionStatus getTransaction(TransactionDefinition definition) {
+                return new SimpleTransactionStatus();
             }
+
+            @Override
+            public void commit(TransactionStatus status) {
+                if (commitAttempts.incrementAndGet() == 1) {
+                    throw new ObjectOptimisticLockingFailureException(Event.class, EVENT_ID);
+                }
+            }
+
+            @Override
+            public void rollback(TransactionStatus status) {}
         };
         EventScheduleStatusTransitionService conflictService = new EventScheduleStatusTransitionService(
-                eventScheduleRepository, conflictOnFirstTransactionTemplate, Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+                eventRepository,
+                eventScheduleRepository,
+                conflictOnFirstCommit,
+                Clock.fixed(FIXED_NOW, ZoneOffset.UTC),
+                EventScheduleStatusTransitionService.DEFAULT_BATCH_SIZE);
 
-        given(eventScheduleRepository.findIdsToOpen(ScheduleStatus.SCHEDULED, FIXED_NOW))
+        given(eventScheduleRepository.findIdsToOpen(ScheduleStatus.SCHEDULED, FIXED_NOW, DEFAULT_BATCH_PAGE))
                 .willReturn(List.of(40L, 41L));
-        given(eventScheduleRepository.findIdsToClose(eq(CLOSABLE_STATUSES), eq(FIXED_NOW)))
+        given(eventScheduleRepository.findIdsToClose(eq(CLOSABLE_STATUSES), eq(FIXED_NOW), eq(DEFAULT_BATCH_PAGE)))
                 .willReturn(List.of(42L));
         given(eventScheduleRepository.findById(40L)).willReturn(Optional.of(conflictingSchedule));
         given(eventScheduleRepository.findById(41L)).willReturn(Optional.of(healthyOpenSchedule));
         given(eventScheduleRepository.findById(42L)).willReturn(Optional.of(healthyCloseSchedule));
+        given(eventRepository.findByIdWithOptimisticForceIncrement(EVENT_ID)).willReturn(Optional.of(event));
 
         ScheduleStatusTransitionResult result = conflictService.transitionDueSchedules();
 
         assertThat(result).isEqualTo(new ScheduleStatusTransitionResult(1, 1, 1));
         assertThat(healthyOpenSchedule.getStatus()).isEqualTo(ScheduleStatus.OPEN);
         assertThat(healthyCloseSchedule.getStatus()).isEqualTo(ScheduleStatus.CLOSED);
+        verify(eventRepository, times(2)).findByIdWithOptimisticForceIncrement(EVENT_ID);
+    }
+
+    @Test
+    @DisplayName("배치 조회 시 PageRequest.of(0, batchSize)를 전달하고 내부 TransactionTemplate은 PROPAGATION_REQUIRES_NEW로 설정된다")
+    void usesConfiguredBatchSizeAndRequiresNewPropagation() {
+        TransactionTemplate internalTemplate =
+                (TransactionTemplate) ReflectionTestUtils.getField(service, "transactionTemplate");
+        assertThat(internalTemplate).isNotNull();
+        assertThat(internalTemplate.getPropagationBehavior()).isEqualTo(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+
+        given(eventScheduleRepository.findIdsToOpen(ScheduleStatus.SCHEDULED, FIXED_NOW, DEFAULT_BATCH_PAGE))
+                .willReturn(List.of());
+        given(eventScheduleRepository.findIdsToClose(eq(CLOSABLE_STATUSES), eq(FIXED_NOW), eq(DEFAULT_BATCH_PAGE)))
+                .willReturn(List.of());
+
+        service.transitionDueSchedules();
+
+        verify(eventScheduleRepository).findIdsToOpen(ScheduleStatus.SCHEDULED, FIXED_NOW, DEFAULT_BATCH_PAGE);
+        verify(eventScheduleRepository).findIdsToClose(CLOSABLE_STATUSES, FIXED_NOW, DEFAULT_BATCH_PAGE);
+    }
+
+    private PlatformTransactionManager createNoOpTransactionManager() {
+        return new PlatformTransactionManager() {
+            @Override
+            public TransactionStatus getTransaction(TransactionDefinition definition) {
+                return new SimpleTransactionStatus();
+            }
+
+            @Override
+            public void commit(TransactionStatus status) {}
+
+            @Override
+            public void rollback(TransactionStatus status) {}
+        };
+    }
+
+    private Event createEvent(Long id) {
+        Event event = Event.builder()
+                .organizerId(10L)
+                .title("티글 콘서트")
+                .description("자동 전환 테스트 행사입니다.")
+                .venue("올림픽홀")
+                .category(EventCategory.CONCERT)
+                .build();
+        ReflectionTestUtils.setField(event, "id", id);
+        return event;
     }
 
     private EventSchedule createSchedule(
             Long id, Instant createdAt, Instant salesOpenAt, Instant salesCloseAt, Instant performanceAt) {
         EventSchedule schedule = EventSchedule.builder()
-                .eventId(100L)
+                .eventId(EVENT_ID)
                 .performanceAt(performanceAt)
                 .salesOpenAt(salesOpenAt)
                 .salesCloseAt(salesCloseAt)
