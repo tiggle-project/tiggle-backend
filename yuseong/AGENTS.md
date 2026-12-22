@@ -21,7 +21,12 @@
 
 1. `git status --short`로 현재 작업 트리 상태를 확인합니다.
 2. `docs/handoff/`에서 현재 진행 중인 최신 핸드오프 문서를 읽습니다.
-3. 구현이나 테스트 작업에 들어가기 전에 해당하는 `docs/harness/` 규칙 문서를 확인합니다.
+3. 작업에 들어가기 전에 아래 작업 유형별 필수 `docs/harness/` 규칙 문서를 먼저 읽습니다.
+   - 코드를 작성하거나 수정하는 모든 작업: [code-style.md](docs/harness/code-style.md), [workflow.md](docs/harness/workflow.md)
+   - 테스트 작성 및 TDD 진행: [testing-tdd.md](docs/harness/testing-tdd.md)
+   - API, DTO, 예외, 트랜잭션 변경: [api-error.md](docs/harness/api-error.md)
+   - 도메인 경계, 스키마, 모듈 구조 변경: [architecture.md](docs/harness/architecture.md)
+   - 작업 단위 분할 및 문서 갱신: [work-unit-guide.md](docs/harness/work-unit-guide.md)
 
 ## 핵심 작업 원칙
 
