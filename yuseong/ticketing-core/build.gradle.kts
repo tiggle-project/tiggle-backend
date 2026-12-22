@@ -18,6 +18,8 @@ dependencies {
     implementation(libs.querydsl.core)
     implementation(libs.querydsl.jpa)
     implementation(libs.aws.sdk.s3)
+    implementation(libs.shedlock.spring)
+    implementation(libs.shedlock.provider.jdbc.template)
 
     compileOnly(libs.lombok)
     annotationProcessor(libs.lombok)

@@ -11,6 +11,7 @@ springdoc = "2.8.8"
 jjwt = "0.12.6"
 querydsl = "7.7"
 aws-sdk = "2.31.12"
+shedlock = "6.9.2"
 
 [plugins]
 spring-boot = { id = "org.springframework.boot", version.ref = "spring-boot" }
@@ -49,3 +50,5 @@ querydsl-apt = { module = "io.github.openfeign.querydsl:querydsl-apt", version.r
 jakarta-persistence-api = { module = "jakarta.persistence:jakarta.persistence-api" }
 jakarta-annotation-api = { module = "jakarta.annotation:jakarta.annotation-api" }
 aws-sdk-s3 = { module = "software.amazon.awssdk:s3", version.ref = "aws-sdk" }
+shedlock-spring = { module = "net.javacrumbs.shedlock:shedlock-spring", version.ref = "shedlock" }
+shedlock-provider-jdbc-template = { module = "net.javacrumbs.shedlock:shedlock-provider-jdbc-template", version.ref = "shedlock" }

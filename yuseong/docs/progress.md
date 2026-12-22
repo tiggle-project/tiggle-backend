@@ -1,6 +1,6 @@
 # 유성 Tiggle 진행 현황
 
-> 최종 갱신: 2026-12-16. 공용 `docs/progress.md`의 다중 팀원 머지 충돌을 피하기 위해 `yuseong/` 폴더 안에서 개인 마일스톤 진행 상태를 관리하는 현황판입니다. 단계의 범위와 완료 조건은 [milestones/](milestones/README.md)를 기준으로 하며, 마일스톤 간 이월 과제는 [backlog.md](backlog.md)에서 별도로 추적합니다.
+> 최종 갱신: 2026-12-21. 공용 `docs/progress.md`의 다중 팀원 머지 충돌을 피하기 위해 `yuseong/` 폴더 안에서 개인 마일스톤 진행 상태를 관리하는 현황판입니다. 단계의 범위와 완료 조건은 [milestones/](milestones/README.md)를 기준으로 하며, 마일스톤 간 이월 과제는 [backlog.md](backlog.md)에서 별도로 추적합니다.
 
 ## 상태 범례
 
@@ -12,7 +12,7 @@
 
 - ✅ **M0 기반 준비**: [m0.md](work-units/m0.md) (PR `#1` 머지 완료)
 - ✅ **M1-1 회원, 인증 및 권한**: [m1-1.md](work-units/m1-1.md) (U1부터 U12까지 구현, CodeRabbit 리뷰 반영 및 PR `#3` 머지 완료)
-- 🟦 **M1-2 주최자 백오피스**: [m1-2.md](work-units/m1-2.md) (U1, U2, U3 완료, U4 착수 대기)
+- ✅ **M1-2 주최자 백오피스**: [m1-2.md](work-units/m1-2.md) (U1부터 U7까지 구현 및 검증 완료)
 - ⬜ **M1-3 좌석 조회와 예약**
 - ⬜ **M2 동시성 1차**
 - ⬜ **M3-1 Redis Lua 선점과 TTL 만료**
@@ -31,6 +31,8 @@
 
 ## 최근 변경
 
+- 2026-12-21: M1-2 U6(`ORG-05` 행사 이미지 S3 Presigned URL 업로드 및 LocalStack 종단 간 검증, `84781ab`, `b45f90f`)에 이어 마지막 작업 단위인 U7(`ORG-06` 예매 오픈 및 마감 자동 전환 스케줄러와 PostgreSQL JDBC ShedLock, `V6__create_shedlock.sql`) 구현을 완료했습니다.
+- 2026-12-18: M1-2 U4(`ORG-02`, `EVT-02`, `14b9849`)와 U5(`EVT-01` QueryDSL 동적 검색, `V5` 복합 인덱스 및 `EXPLAIN ANALYZE` 분석, `c5206a5`) 구현 및 푸시를 완료했습니다.
 - 2026-12-16: M1-2 U2(`94e105a`) 및 ADR-003 문서(`7bcc197`) 커밋 및 푸시에 이어, U3(회차 등록 및 좌석 배치, 등급, 가격 일괄 등록 API: `ORG-03`, `ORG-04`) 구현과 단위 및 통합 테스트(10개 스위트 75개 테스트) 검증을 완료했습니다.
 - 2026-12-15: M1-2 U1 Step 1(`c2c3677`), 규칙 보완(`edcf911`), U1 Step 2(`e10e158`) 커밋 및 푸시에 이어, U2(주최자 행사 등록과 수정 API: `ORG-01`, `AUTH-07`) 구현과 단위 및 통합 테스트(8개 스위트 56개 테스트) 검증을 완료했습니다.
 - 2026-12-11: M1-1 PR `#3` 머지를 반영하고, 마일스톤 간 이월 과제 관리 체계([backlog.md](backlog.md))와 개인 마일스톤 사본([milestones/](milestones/README.md))을 정비한 뒤 M1-2 작업 단위([m1-2.md](work-units/m1-2.md))와 테스트 시나리오([m1-2.md](test-scenarios/m1-2.md)) 초안을 수립했습니다.

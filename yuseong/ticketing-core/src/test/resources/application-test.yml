@@ -31,3 +31,6 @@ tiggle:
       access-key: test-access-key
       secret-key: test-secret-key
       presigned-url-expiration: 5m
+  scheduler:
+    schedule-status:
+      cron: "-"
