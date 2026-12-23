@@ -22,9 +22,9 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Seat extends BaseTimeEntity {
 
-    private static final int MAX_SECTION_LENGTH = 50;
-    private static final int MAX_ROW_LABEL_LENGTH = 20;
-    private static final int MAX_SEAT_NUMBER_LENGTH = 20;
+    public static final int MAX_SECTION_LENGTH = 50;
+    public static final int MAX_ROW_LABEL_LENGTH = 20;
+    public static final int MAX_SEAT_NUMBER_LENGTH = 20;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -53,13 +53,25 @@ public class Seat extends BaseTimeEntity {
     private Seat(Long scheduleId, Long seatGradeId, String section, String rowLabel, String seatNumber) {
         this.scheduleId = Objects.requireNonNull(scheduleId, "scheduleId must not be null");
         this.seatGradeId = Objects.requireNonNull(seatGradeId, "seatGradeId must not be null");
-        this.section = validateCoordinate(section, MAX_SECTION_LENGTH, "구역");
-        this.rowLabel = validateCoordinate(rowLabel, MAX_ROW_LABEL_LENGTH, "열");
-        this.seatNumber = validateCoordinate(seatNumber, MAX_SEAT_NUMBER_LENGTH, "좌석 번호");
+        this.section = normalizeSection(section);
+        this.rowLabel = normalizeRowLabel(rowLabel);
+        this.seatNumber = normalizeSeatNumber(seatNumber);
         this.status = SeatStatus.AVAILABLE;
     }
 
-    private String validateCoordinate(String value, int maxLength, String fieldName) {
+    public static String normalizeSection(String value) {
+        return validateCoordinate(value, MAX_SECTION_LENGTH, "구역");
+    }
+
+    public static String normalizeRowLabel(String value) {
+        return validateCoordinate(value, MAX_ROW_LABEL_LENGTH, "열");
+    }
+
+    public static String normalizeSeatNumber(String value) {
+        return validateCoordinate(value, MAX_SEAT_NUMBER_LENGTH, "좌석 번호");
+    }
+
+    private static String validateCoordinate(String value, int maxLength, String fieldName) {
         if (value == null || value.isBlank()) {
             throw new BusinessException(OrganizerErrorCode.INVALID_SEAT_INPUT, fieldName + "은(는) 비어 있을 수 없습니다.");
         }

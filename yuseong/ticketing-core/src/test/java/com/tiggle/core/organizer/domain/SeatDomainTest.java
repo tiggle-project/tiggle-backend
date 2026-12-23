@@ -98,4 +98,48 @@ class SeatDomainTest {
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_SEAT_INPUT);
     }
+
+    @Test
+    void 좌석_등급명과_좌석_좌표가_최대_길이를_초과하면_예외가_발생한다() {
+        String maxGradeName = "V".repeat(SeatGrade.MAX_NAME_LENGTH);
+        assertThat(SeatGrade.normalizeName("  " + maxGradeName + "  ")).isEqualTo(maxGradeName);
+
+        String tooLongGradeName = "V".repeat(SeatGrade.MAX_NAME_LENGTH + 1);
+        assertThatThrownBy(() -> SeatGrade.normalizeName(tooLongGradeName))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("좌석 등급명은 " + SeatGrade.MAX_NAME_LENGTH + "자를 초과할 수 없습니다.")
+                .extracting("errorCode")
+                .isEqualTo(OrganizerErrorCode.INVALID_SEAT_GRADE_INPUT);
+
+        assertThatThrownBy(() -> SeatGrade.validatePrice(0))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("좌석 가격은 1원 이상이어야 합니다.")
+                .extracting("errorCode")
+                .isEqualTo(OrganizerErrorCode.INVALID_SEAT_GRADE_INPUT);
+
+        String maxSection = "A".repeat(Seat.MAX_SECTION_LENGTH);
+        String maxRowLabel = "R".repeat(Seat.MAX_ROW_LABEL_LENGTH);
+        String maxSeatNumber = "1".repeat(Seat.MAX_SEAT_NUMBER_LENGTH);
+        assertThat(Seat.normalizeSection(" " + maxSection + " ")).isEqualTo(maxSection);
+        assertThat(Seat.normalizeRowLabel(" " + maxRowLabel + " ")).isEqualTo(maxRowLabel);
+        assertThat(Seat.normalizeSeatNumber(" " + maxSeatNumber + " ")).isEqualTo(maxSeatNumber);
+
+        assertThatThrownBy(() -> Seat.normalizeSection("A".repeat(Seat.MAX_SECTION_LENGTH + 1)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("구역은(는) " + Seat.MAX_SECTION_LENGTH + "자를 초과할 수 없습니다.")
+                .extracting("errorCode")
+                .isEqualTo(OrganizerErrorCode.INVALID_SEAT_INPUT);
+
+        assertThatThrownBy(() -> Seat.normalizeRowLabel("R".repeat(Seat.MAX_ROW_LABEL_LENGTH + 1)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("열은(는) " + Seat.MAX_ROW_LABEL_LENGTH + "자를 초과할 수 없습니다.")
+                .extracting("errorCode")
+                .isEqualTo(OrganizerErrorCode.INVALID_SEAT_INPUT);
+
+        assertThatThrownBy(() -> Seat.normalizeSeatNumber("1".repeat(Seat.MAX_SEAT_NUMBER_LENGTH + 1)))
+                .isInstanceOf(BusinessException.class)
+                .hasMessage("좌석 번호은(는) " + Seat.MAX_SEAT_NUMBER_LENGTH + "자를 초과할 수 없습니다.")
+                .extracting("errorCode")
+                .isEqualTo(OrganizerErrorCode.INVALID_SEAT_INPUT);
+    }
 }

@@ -15,6 +15,8 @@ import com.tiggle.core.organizer.domain.EventImageRepository;
 import com.tiggle.core.organizer.domain.EventRepository;
 import com.tiggle.core.organizer.domain.EventSchedule;
 import com.tiggle.core.organizer.domain.EventScheduleRepository;
+import com.tiggle.core.organizer.domain.SeatGradeRepository;
+import com.tiggle.core.organizer.domain.SeatRepository;
 import java.time.Instant;
 import java.util.List;
 import java.util.stream.StreamSupport;
@@ -51,12 +53,20 @@ class EventSearchIntegrationTest {
     private EventScheduleRepository eventScheduleRepository;
 
     @Autowired
+    private SeatGradeRepository seatGradeRepository;
+
+    @Autowired
+    private SeatRepository seatRepository;
+
+    @Autowired
     private EventImageRepository eventImageRepository;
 
     private Member organizer;
 
     @BeforeEach
     void setUp() {
+        seatRepository.deleteAllInBatch();
+        seatGradeRepository.deleteAllInBatch();
         eventScheduleRepository.deleteAllInBatch();
         eventImageRepository.deleteAllInBatch();
         eventRepository.deleteAllInBatch();

@@ -31,11 +31,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class OrganizerScheduleService {
 
-    private static final int MAX_GRADE_NAME_LENGTH = 50;
-    private static final int MAX_SECTION_LENGTH = 50;
-    private static final int MAX_ROW_LABEL_LENGTH = 20;
-    private static final int MAX_SEAT_NUMBER_LENGTH = 20;
-
     private final EventRepository eventRepository;
     private final EventScheduleRepository eventScheduleRepository;
     private final SeatGradeRepository seatGradeRepository;
@@ -155,12 +150,8 @@ public class OrganizerScheduleService {
             if (grade == null) {
                 throw new BusinessException(OrganizerErrorCode.INVALID_SEAT_GRADE_INPUT, "좌석 등급 항목이 비어 있습니다.");
             }
-            String name = normalizeRequiredText(
-                    grade.name(), MAX_GRADE_NAME_LENGTH, OrganizerErrorCode.INVALID_SEAT_GRADE_INPUT, "좌석 등급명");
-            Integer price = grade.price();
-            if (price == null || price <= 0) {
-                throw new BusinessException(OrganizerErrorCode.INVALID_SEAT_GRADE_INPUT, "좌석 등급 가격은 1원 이상이어야 합니다.");
-            }
+            String name = SeatGrade.normalizeName(grade.name());
+            Integer price = SeatGrade.validatePrice(grade.price());
             if (normalized.putIfAbsent(name, price) != null) {
                 throw new BusinessException(
                         OrganizerErrorCode.INVALID_SEAT_GRADE_INPUT, "중복된 좌석 등급명이 포함되어 있습니다: " + name);
@@ -186,14 +177,10 @@ public class OrganizerScheduleService {
             if (seat == null) {
                 throw new BusinessException(OrganizerErrorCode.INVALID_SEAT_INPUT, "좌석 항목이 비어 있습니다.");
             }
-            String section = normalizeRequiredText(
-                    seat.section(), MAX_SECTION_LENGTH, OrganizerErrorCode.INVALID_SEAT_INPUT, "좌석 구역");
-            String rowLabel = normalizeRequiredText(
-                    seat.rowLabel(), MAX_ROW_LABEL_LENGTH, OrganizerErrorCode.INVALID_SEAT_INPUT, "좌석 열");
-            String seatNumber = normalizeRequiredText(
-                    seat.seatNumber(), MAX_SEAT_NUMBER_LENGTH, OrganizerErrorCode.INVALID_SEAT_INPUT, "좌석 번호");
-            String gradeName = normalizeRequiredText(
-                    seat.gradeName(), MAX_GRADE_NAME_LENGTH, OrganizerErrorCode.INVALID_SEAT_INPUT, "좌석 등급명");
+            String section = Seat.normalizeSection(seat.section());
+            String rowLabel = Seat.normalizeRowLabel(seat.rowLabel());
+            String seatNumber = Seat.normalizeSeatNumber(seat.seatNumber());
+            String gradeName = SeatGrade.normalizeName(seat.gradeName());
 
             if (!definedGradeNames.contains(gradeName)) {
                 throw new BusinessException(
@@ -208,17 +195,6 @@ public class OrganizerScheduleService {
             normalized.add(new NormalizedSeat(section, rowLabel, seatNumber, gradeName));
         }
         return normalized;
-    }
-
-    private String normalizeRequiredText(String value, int maxLength, OrganizerErrorCode errorCode, String fieldName) {
-        if (value == null || value.isBlank()) {
-            throw new BusinessException(errorCode, fieldName + "은(는) 비어 있을 수 없습니다.");
-        }
-        String trimmed = value.trim();
-        if (trimmed.length() > maxLength) {
-            throw new BusinessException(errorCode, fieldName + "은(는) " + maxLength + "자를 초과할 수 없습니다.");
-        }
-        return trimmed;
     }
 
     private record SeatCoordinate(String section, String rowLabel, String seatNumber) {}

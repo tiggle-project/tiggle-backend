@@ -20,7 +20,7 @@ import lombok.NoArgsConstructor;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class SeatGrade extends BaseTimeEntity {
 
-    private static final int MAX_NAME_LENGTH = 50;
+    public static final int MAX_NAME_LENGTH = 50;
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -38,11 +38,11 @@ public class SeatGrade extends BaseTimeEntity {
     @Builder
     private SeatGrade(Long scheduleId, String name, Integer price) {
         this.scheduleId = Objects.requireNonNull(scheduleId, "scheduleId must not be null");
-        this.name = validateName(name);
+        this.name = normalizeName(name);
         this.price = validatePrice(price);
     }
 
-    private String validateName(String value) {
+    public static String normalizeName(String value) {
         if (value == null || value.isBlank()) {
             throw new BusinessException(OrganizerErrorCode.INVALID_SEAT_GRADE_INPUT, "좌석 등급명은 비어 있을 수 없습니다.");
         }
@@ -54,9 +54,9 @@ public class SeatGrade extends BaseTimeEntity {
         return trimmed;
     }
 
-    private Integer validatePrice(Integer value) {
+    public static Integer validatePrice(Integer value) {
         if (value == null || value <= 0) {
-            throw new BusinessException(OrganizerErrorCode.INVALID_SEAT_GRADE_INPUT, "좌석 가격은 0보다 커야 합니다.");
+            throw new BusinessException(OrganizerErrorCode.INVALID_SEAT_GRADE_INPUT, "좌석 가격은 1원 이상이어야 합니다.");
         }
         return value;
     }

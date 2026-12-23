@@ -16,12 +16,19 @@ import com.tiggle.core.organizer.application.ScheduleStatusTransitionResult;
 import com.tiggle.core.organizer.application.UpdateEventCommand;
 import com.tiggle.core.organizer.domain.Event;
 import com.tiggle.core.organizer.domain.EventCategory;
+import com.tiggle.core.organizer.domain.EventImageRepository;
 import com.tiggle.core.organizer.domain.EventRepository;
 import com.tiggle.core.organizer.domain.EventSchedule;
 import com.tiggle.core.organizer.domain.EventScheduleRepository;
 import com.tiggle.core.organizer.domain.ScheduleStatus;
+import com.tiggle.core.organizer.domain.SeatGradeRepository;
+import com.tiggle.core.organizer.domain.SeatRepository;
 import java.time.Instant;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,6 +44,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -67,6 +75,15 @@ class OrganizerEventIntegrationTest {
     private EventScheduleRepository eventScheduleRepository;
 
     @Autowired
+    private SeatGradeRepository seatGradeRepository;
+
+    @Autowired
+    private SeatRepository seatRepository;
+
+    @Autowired
+    private EventImageRepository eventImageRepository;
+
+    @Autowired
     private OrganizerEventCommandService organizerEventCommandService;
 
     @Autowired
@@ -76,12 +93,18 @@ class OrganizerEventIntegrationTest {
     private PlatformTransactionManager transactionManager;
 
     @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
     private StringRedisTemplate stringRedisTemplate;
 
     @BeforeEach
     void setUp() {
         restTemplate.getRestTemplate().setRequestFactory(new JdkClientHttpRequestFactory());
+        seatRepository.deleteAllInBatch();
+        seatGradeRepository.deleteAllInBatch();
         eventScheduleRepository.deleteAllInBatch();
+        eventImageRepository.deleteAllInBatch();
         eventRepository.deleteAllInBatch();
         memberRepository.deleteAll();
         Set<String> authKeys = stringRedisTemplate.keys("auth:*");
@@ -351,6 +374,72 @@ class OrganizerEventIntegrationTest {
         assertThat(reloadedSchedule.getStatus()).isEqualTo(ScheduleStatus.OPEN);
         assertThat(reloadedEvent.getTitle()).isEqualTo("원래 콘서트");
         assertThat(reloadedEvent.getVersion()).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("실제 HTTP 행사 수정 요청이 낙관적 락 충돌을 만나면 GlobalExceptionHandler가 409 COMMON_CONFLICT ProblemDetail을 반환한다")
+    void returnsHttp409CommonConflictWhenOptimisticLockFails() throws Exception {
+        Member organizer = saveOrganizer("org-http-409-1", "org-http-409-1@tiggle.dev", "주최자");
+        Event saved = saveEvent(organizer.getId());
+        String token = issueAccessToken(organizer);
+
+        TransactionTemplate outerTx = new TransactionTemplate(transactionManager);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        Future<ResponseEntity<String>> patchFuture;
+        try {
+            // 선행 트랜잭션이 행 잠금을 유지한 상태에서 HTTP PATCH 요청이 UPDATE 단계까지 진입해 대기하도록 동기화한다.
+            patchFuture = outerTx.execute(status -> {
+                jdbcTemplate.queryForObject("SELECT id FROM events WHERE id = ? FOR UPDATE", Long.class, saved.getId());
+
+                Future<ResponseEntity<String>> future =
+                        executor.submit(() -> patchEvent(saved.getId(), "{\"title\":\"경합 HTTP 수정\"}", token));
+
+                awaitTransactionLockWait();
+                jdbcTemplate.update(
+                        "UPDATE events SET title = ?, version = version + 1 WHERE id = ?", "선행 커밋 수정", saved.getId());
+                return future;
+            });
+
+            ResponseEntity<String> response = patchFuture.get(10, TimeUnit.SECONDS);
+
+            assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+            assertThat(response.getHeaders().getContentType()).isNotNull();
+            assertThat(response.getHeaders().getContentType().isCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                    .isTrue();
+
+            JsonNode json = objectMapper.readTree(response.getBody());
+            assertThat(json.path("status").asInt()).isEqualTo(409);
+            assertThat(json.path("code").asText()).isEqualTo("COMMON_CONFLICT");
+
+            Event reloaded = eventRepository.findById(saved.getId()).orElseThrow();
+            assertThat(reloaded.getTitle()).isEqualTo("선행 커밋 수정");
+            assertThat(reloaded.getVersion()).isEqualTo(1L);
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private void awaitTransactionLockWait() {
+        long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadlineNanos) {
+            Integer waitingCount = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM pg_stat_activity "
+                            + "WHERE datname = current_database() "
+                            + "AND pid <> pg_backend_pid() "
+                            + "AND wait_event_type = 'Lock' "
+                            + "AND wait_event = 'transactionid'",
+                    Integer.class);
+            if (waitingCount != null && waitingCount > 0) {
+                return;
+            }
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("낙관적 락 대기 동기화 중 인터럽트가 발생했습니다.", ex);
+            }
+        }
+        throw new AssertionError("제한 시간 안에 HTTP 요청의 UPDATE 행 잠금 대기를 감지하지 못했습니다.");
     }
 
     private Member saveBuyer(String providerId, String email, String name) {

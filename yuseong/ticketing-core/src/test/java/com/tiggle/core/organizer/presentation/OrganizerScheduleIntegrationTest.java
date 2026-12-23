@@ -12,6 +12,7 @@ import com.tiggle.core.auth.domain.MemberRepository;
 import com.tiggle.core.auth.domain.SocialProvider;
 import com.tiggle.core.organizer.domain.Event;
 import com.tiggle.core.organizer.domain.EventCategory;
+import com.tiggle.core.organizer.domain.EventImageRepository;
 import com.tiggle.core.organizer.domain.EventRepository;
 import com.tiggle.core.organizer.domain.EventSchedule;
 import com.tiggle.core.organizer.domain.EventScheduleRepository;
@@ -72,6 +73,9 @@ class OrganizerScheduleIntegrationTest {
     private SeatRepository seatRepository;
 
     @Autowired
+    private EventImageRepository eventImageRepository;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @Autowired
@@ -83,6 +87,7 @@ class OrganizerScheduleIntegrationTest {
         seatRepository.deleteAllInBatch();
         seatGradeRepository.deleteAllInBatch();
         eventScheduleRepository.deleteAllInBatch();
+        eventImageRepository.deleteAllInBatch();
         eventRepository.deleteAllInBatch();
         memberRepository.deleteAll();
         Set<String> authKeys = stringRedisTemplate.keys("auth:*");
