@@ -1,0 +1,16 @@
+spring:
+  application:
+    name: ticketing-core
+
+  datasource:
+    url: jdbc:postgresql://localhost:${POSTGRES_PORT:15432}/${POSTGRES_DB:tiggle}
+    username: ${POSTGRES_USER:tiggle}
+    password: ${POSTGRES_PASSWORD}
+
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:16379}
+
+  kafka:
+    bootstrap-servers: "${KAFKA_BOOTSTRAP_SERVERS:localhost:${KAFKA_PORT:19092}}"
