@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tiggle.core.TestcontainersConfiguration;
 import com.tiggle.core.auth.application.AuthTokenService;
 import com.tiggle.core.auth.application.MemberService;
+import com.tiggle.core.auth.application.RefreshTokenCookieProvider;
 import com.tiggle.core.auth.domain.AuthenticatedMember;
 import com.tiggle.core.auth.domain.IssuedTokenPair;
 import com.tiggle.core.auth.domain.Member;
@@ -213,7 +214,7 @@ class MemberAdminAndWithdrawalIntegrationTest {
         String setCookie = withdrawResponse.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
         assertThat(setCookie)
                 .isNotNull()
-                .contains(RefreshTokenCookieManager.REFRESH_TOKEN_COOKIE_NAME + "=")
+                .contains(RefreshTokenCookieProvider.REFRESH_TOKEN_COOKIE_NAME + "=")
                 .contains("Max-Age=0")
                 .contains("Path=" + RefreshTokenCookieManager.REFRESH_TOKEN_COOKIE_PATH);
 
@@ -349,7 +350,7 @@ class MemberAdminAndWithdrawalIntegrationTest {
 
     private ResponseEntity<String> postRefresh(String refreshToken) {
         HttpHeaders headers = new HttpHeaders();
-        headers.add(HttpHeaders.COOKIE, RefreshTokenCookieManager.REFRESH_TOKEN_COOKIE_NAME + "=" + refreshToken);
+        headers.add(HttpHeaders.COOKIE, RefreshTokenCookieProvider.REFRESH_TOKEN_COOKIE_NAME + "=" + refreshToken);
         return restTemplate.exchange(REFRESH_PATH, HttpMethod.POST, new HttpEntity<>(headers), String.class);
     }
 

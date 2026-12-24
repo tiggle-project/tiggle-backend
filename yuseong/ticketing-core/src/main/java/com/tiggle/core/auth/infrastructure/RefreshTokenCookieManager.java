@@ -1,15 +1,15 @@
 package com.tiggle.core.auth.infrastructure;
 
 import com.tiggle.core.auth.application.RefreshTokenCookieProvider;
+import com.tiggle.core.auth.application.RefreshTokenCookieSpec;
 import com.tiggle.core.auth.domain.IssuedToken;
 import java.time.Duration;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Component;
 
-/** Refresh Token HttpOnly 쿠키의 생성과 만료를 일관되게 관리하는 컴포넌트입니다. */
+/** Refresh Token HttpOnly 쿠키 명세의 생성과 만료를 일관되게 관리하는 컴포넌트입니다. */
 @Component
 @RequiredArgsConstructor
 @EnableConfigurationProperties(AuthCookieProperties.class)
@@ -21,9 +21,11 @@ public class RefreshTokenCookieManager implements RefreshTokenCookieProvider {
     private final AuthCookieProperties cookieProperties;
 
     @Override
-    public ResponseCookie createRefreshTokenCookie(IssuedToken refreshToken) {
+    public RefreshTokenCookieSpec createRefreshTokenCookie(IssuedToken refreshToken) {
         Objects.requireNonNull(refreshToken, "refreshToken must not be null");
-        return ResponseCookie.from(REFRESH_TOKEN_COOKIE_NAME, refreshToken.token())
+        return RefreshTokenCookieSpec.builder()
+                .name(REFRESH_TOKEN_COOKIE_NAME)
+                .value(refreshToken.token())
                 .httpOnly(true)
                 .secure(cookieProperties.secure())
                 .sameSite(SAME_SITE_LAX)
@@ -33,8 +35,10 @@ public class RefreshTokenCookieManager implements RefreshTokenCookieProvider {
     }
 
     @Override
-    public ResponseCookie expireRefreshTokenCookie() {
-        return ResponseCookie.from(REFRESH_TOKEN_COOKIE_NAME, "")
+    public RefreshTokenCookieSpec expireRefreshTokenCookie() {
+        return RefreshTokenCookieSpec.builder()
+                .name(REFRESH_TOKEN_COOKIE_NAME)
+                .value("")
                 .httpOnly(true)
                 .secure(cookieProperties.secure())
                 .sameSite(SAME_SITE_LAX)

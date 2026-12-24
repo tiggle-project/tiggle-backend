@@ -72,3 +72,8 @@
   - **출처**: PR `#6` 2차 코드 리뷰 `P3`, [DomainBoundaryArchTest.java](../ticketing-core/src/test/java/com/tiggle/core/architecture/DomainBoundaryArchTest.java), [RefreshTokenCookieManager.java](../ticketing-core/src/main/java/com/tiggle/core/auth/infrastructure/RefreshTokenCookieManager.java)
   - **배경과 내용**: `auth.presentation` 패키지의 `AuthController`와 `MemberController`가 `auth.infrastructure.RefreshTokenCookieManager`를 직접 참조하고 있어 `presentation -> infrastructure` 금지 규칙을 바로 추가할 수 없었습니다. `auth.application` 패키지에 `RefreshTokenCookieProvider` 포트 인터페이스를 추가하고 `RefreshTokenCookieManager`가 이를 구현하도록 정리한 뒤 `DomainBoundaryArchTest`에 `presentationLayerDoesNotDependOnInfrastructureLayer` 규칙을 활성화했습니다.
   - **완료 조건**: `auth` 도메인 컨트롤러가 `infrastructure` 패키지를 직접 참조하지 않도록 정리되고, `DomainBoundaryArchTest`의 `presentation -> infrastructure` 금지 규칙과 `auth` 도메인 테스트가 모두 통과합니다. (반영 완료)
+
+- **BL-012 (`open`)**: 다수 필드 `record`와 값 객체의 `@Builder`(`builder()`) 강제 ArchUnit 규칙 검토
+  - **출처**: [handoff-m1-2.md](handoff/handoff-m1-2.md) (`BL-011 후속` `RefreshTokenCookieSpec` `@Builder` 도입 논의), [checkstyle.xml](../config/checkstyle/checkstyle.xml), [code-style.md](harness/code-style.md)
+  - **배경과 내용**: 현재 Checkstyle의 `ParameterNumber`(`max = 7`)는 단순 개수 제한만 가능하고 조건부 `@Builder` 강제는 지원하지 않습니다. 메서드와 Spring 빈의 의존성 주입 생성자에 대한 상한은 유지하되, 일정 개수(예: 5개) 이상의 필드를 가지거나 같은 타입이 연속되는 `record`와 값 객체에 `builder()` 정적 메서드 존재를 ArchUnit으로 자동 검증할지 기존 DTO와 엔티티 전수 점검과 함께 검토합니다.
+  - **완료 조건**: 대상 범위(예외 대상 포함)와 임계 개수를 확정한 뒤 ArchUnit 규칙과 기존 대상 클래스의 `@Builder` 적용 또는 현행 유지 결정을 문서화합니다.

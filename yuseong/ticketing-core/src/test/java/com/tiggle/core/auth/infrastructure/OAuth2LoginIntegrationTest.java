@@ -7,6 +7,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import com.tiggle.core.TestcontainersConfiguration;
+import com.tiggle.core.auth.application.RefreshTokenCookieProvider;
 import com.tiggle.core.auth.domain.Member;
 import com.tiggle.core.auth.domain.MemberRepository;
 import com.tiggle.core.auth.domain.MemberStatus;
@@ -124,7 +125,7 @@ class OAuth2LoginIntegrationTest {
                 .contains("Path=/login/oauth2/code")
                 .contains("SameSite=Lax");
 
-        String refreshCookie = findSetCookie(setCookies, RefreshTokenCookieManager.REFRESH_TOKEN_COOKIE_NAME);
+        String refreshCookie = findSetCookie(setCookies, RefreshTokenCookieProvider.REFRESH_TOKEN_COOKIE_NAME);
         assertThat(refreshCookie).contains("refresh_token=");
         assertThat(refreshCookie).contains("HttpOnly");
         assertThat(refreshCookie).contains("Path=/api/v1/auth");
@@ -141,7 +142,7 @@ class OAuth2LoginIntegrationTest {
         assertThat(saved.getStatus()).isEqualTo(MemberStatus.ACTIVE);
 
         String refreshTokenValue =
-                extractCookieValue(refreshCookie, RefreshTokenCookieManager.REFRESH_TOKEN_COOKIE_NAME);
+                extractCookieValue(refreshCookie, RefreshTokenCookieProvider.REFRESH_TOKEN_COOKIE_NAME);
         String accessToken = refreshAndExtractAccessToken(refreshTokenValue);
 
         ResponseEntity<String> meResponse = getWithBearerToken("/api/v1/members/me", accessToken);
@@ -177,9 +178,9 @@ class OAuth2LoginIntegrationTest {
 
         List<String> setCookies = callbackResponse.getHeaders().get(HttpHeaders.SET_COOKIE);
         assertThat(setCookies).isNotNull();
-        String refreshCookie = findSetCookie(setCookies, RefreshTokenCookieManager.REFRESH_TOKEN_COOKIE_NAME);
+        String refreshCookie = findSetCookie(setCookies, RefreshTokenCookieProvider.REFRESH_TOKEN_COOKIE_NAME);
         String refreshTokenValue =
-                extractCookieValue(refreshCookie, RefreshTokenCookieManager.REFRESH_TOKEN_COOKIE_NAME);
+                extractCookieValue(refreshCookie, RefreshTokenCookieProvider.REFRESH_TOKEN_COOKIE_NAME);
         String accessToken = refreshAndExtractAccessToken(refreshTokenValue);
 
         ResponseEntity<String> meResponse = getWithBearerToken("/api/v1/members/me", accessToken);
@@ -394,7 +395,7 @@ class OAuth2LoginIntegrationTest {
 
     private String refreshAndExtractAccessToken(String refreshTokenValue) throws Exception {
         HttpHeaders headers = new HttpHeaders();
-        headers.add(HttpHeaders.COOKIE, RefreshTokenCookieManager.REFRESH_TOKEN_COOKIE_NAME + "=" + refreshTokenValue);
+        headers.add(HttpHeaders.COOKIE, RefreshTokenCookieProvider.REFRESH_TOKEN_COOKIE_NAME + "=" + refreshTokenValue);
         ResponseEntity<String> refreshResponse = noRedirectRestTemplate.exchange(
                 baseUrl() + "/api/v1/auth/token/refresh", HttpMethod.POST, new HttpEntity<>(headers), String.class);
 

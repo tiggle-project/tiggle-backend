@@ -32,7 +32,8 @@ public class MemberController implements MemberControllerDocs {
     @DeleteMapping("/me")
     public ResponseEntity<Void> withdrawMe(@AuthenticationPrincipal AuthenticatedMember authenticatedMember) {
         memberService.withdrawMe(authenticatedMember);
-        ResponseCookie expiredCookie = refreshTokenCookieProvider.expireRefreshTokenCookie();
+        ResponseCookie expiredCookie = RefreshTokenResponseCookieMapper.toResponseCookie(
+                refreshTokenCookieProvider.expireRefreshTokenCookie());
         return ResponseEntity.noContent()
                 .header(HttpHeaders.SET_COOKIE, expiredCookie.toString())
                 .build();

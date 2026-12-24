@@ -2,6 +2,7 @@
 
 - **상태**: Accepted
 - **작성일**: 2026-12-10
+- **갱신일**: 2026-12-24 (`BL-011` 및 후속 정비로 `RefreshTokenCookieProvider` 포트 분리, `presentation` → `infrastructure` 금지 및 `application`의 HTTP 웹 타입 의존 금지 규칙을 반영)
 - **관련 범위**: 전 도메인 공통 아키텍처 기준 및 M1-1 `auth` 도메인 (`TokenProvider`, `DomainBoundaryArchTest`)
 
 ## 1. 배경 (Context)
@@ -26,8 +27,8 @@ M1-1 PR 전 코드 리뷰에서 `DomainBoundaryArchTest`에 **도메인 내부 �
 ### 2.2 `auth` 도메인 적용 및 ArchUnit 자동 검증
 
 - `auth.domain.TokenProvider`(`issueAccessToken`, `issueRefreshToken`, `parse` 메서드 3개) 포트를 도입하고 `auth.infrastructure.JwtTokenProvider`가 이를 구현하도록 전환합니다. 이로써 `auth.application`에서 `auth.infrastructure`로 향하는 의존을 완전히 제거합니다.
-- `OAuth2AuthenticationSuccessHandler`는 `TokenResponse`(`presentation`) JSON 대신 Refresh Token `HttpOnly` 쿠키 발급과 프론트엔드 콜백 URL로의 `302 Found` 리다이렉트로 전환해 `infrastructure` → `presentation` 참조를 없앱니다. `RefreshTokenCookieManager`와 `AuthCookieProperties`는 `auth.infrastructure`에 유지해 `presentation` → `infrastructure` 단방향 의존만 남깁니다.
-- `DomainBoundaryArchTest`에 `domainInternalLayersAreFreeOfCycles`(도메인 내부 계층 간 순환 참조 금지)와 `infrastructureLayerDoesNotDependOnPresentationLayer`(`infrastructure` → `presentation` 참조 금지) 규칙을 추가해 `./gradlew check`에서 예외 없이 자동 검증합니다.
+- `OAuth2AuthenticationSuccessHandler`는 `TokenResponse`(`presentation`) JSON 대신 Refresh Token `HttpOnly` 쿠키 발급과 프론트엔드 콜백 URL로의 `302 Found` 리다이렉트로 전환해 `infrastructure` → `presentation` 참조를 없앱니다. `RefreshTokenCookieManager`와 `AuthCookieProperties`는 `auth.infrastructure`에 두되, `auth.application`에 프레임워크 독립적인 `RefreshTokenCookieSpec`을 반환하는 `RefreshTokenCookieProvider` 포트를 도입해 `presentation`과 `OAuth2AuthenticationSuccessHandler`가 모두 해당 포트에만 의존하도록 분리했습니다. 이로써 `presentation` → `infrastructure` 직접 참조도 함께 제거합니다.
+- `DomainBoundaryArchTest`에 `domainInternalLayersAreFreeOfCycles`(도메인 내부 계층 간 순환 참조 금지), `infrastructureLayerDoesNotDependOnPresentationLayer`(`infrastructure` → `presentation` 참조 금지), `presentationLayerDoesNotDependOnInfrastructureLayer`(`presentation` → `infrastructure` 참조 금지), `applicationLayerDoesNotDependOnHttpWebTypes`(`application` 계층의 HTTP 웹 프레임워크 타입 의존 금지) 규칙을 포함해 `./gradlew check`에서 예외 없이 자동 검증합니다.
 
 ## 3. 검토한 대안 (Alternatives Considered)
 

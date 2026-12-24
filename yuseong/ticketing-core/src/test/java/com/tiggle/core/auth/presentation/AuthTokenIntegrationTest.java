@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tiggle.core.TestcontainersConfiguration;
 import com.tiggle.core.auth.application.AuthTokenService;
+import com.tiggle.core.auth.application.RefreshTokenCookieProvider;
 import com.tiggle.core.auth.domain.IssuedToken;
 import com.tiggle.core.auth.domain.IssuedTokenPair;
 import com.tiggle.core.auth.domain.Member;
@@ -95,7 +96,7 @@ class AuthTokenIntegrationTest {
         String setCookie = response.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
         assertThat(setCookie)
                 .isNotNull()
-                .contains(RefreshTokenCookieManager.REFRESH_TOKEN_COOKIE_NAME + "=")
+                .contains(RefreshTokenCookieProvider.REFRESH_TOKEN_COOKIE_NAME + "=")
                 .contains("HttpOnly")
                 .contains("Path=" + RefreshTokenCookieManager.REFRESH_TOKEN_COOKIE_PATH)
                 .contains("SameSite=" + RefreshTokenCookieManager.SAME_SITE_LAX);
@@ -121,7 +122,7 @@ class AuthTokenIntegrationTest {
         headers.add(HttpHeaders.AUTHORIZATION, "Bearer expired-or-invalid-access-token");
         headers.add(
                 HttpHeaders.COOKIE,
-                RefreshTokenCookieManager.REFRESH_TOKEN_COOKIE_NAME
+                RefreshTokenCookieProvider.REFRESH_TOKEN_COOKIE_NAME
                         + "="
                         + initialPair.refreshToken().token());
 
@@ -134,7 +135,7 @@ class AuthTokenIntegrationTest {
         assertThat(newAccessToken).isNotBlank();
         assertThat(response.getHeaders().getFirst(HttpHeaders.SET_COOKIE))
                 .isNotNull()
-                .contains(RefreshTokenCookieManager.REFRESH_TOKEN_COOKIE_NAME + "=");
+                .contains(RefreshTokenCookieProvider.REFRESH_TOKEN_COOKIE_NAME + "=");
     }
 
     @Test
@@ -320,7 +321,7 @@ class AuthTokenIntegrationTest {
     private ResponseEntity<String> postRefresh(String refreshToken) {
         HttpHeaders headers = new HttpHeaders();
         if (refreshToken != null) {
-            headers.add(HttpHeaders.COOKIE, RefreshTokenCookieManager.REFRESH_TOKEN_COOKIE_NAME + "=" + refreshToken);
+            headers.add(HttpHeaders.COOKIE, RefreshTokenCookieProvider.REFRESH_TOKEN_COOKIE_NAME + "=" + refreshToken);
         }
         return restTemplate.exchange(REFRESH_PATH, HttpMethod.POST, new HttpEntity<>(headers), String.class);
     }
@@ -331,7 +332,7 @@ class AuthTokenIntegrationTest {
             headers.setBearerAuth(accessToken);
         }
         if (refreshToken != null) {
-            headers.add(HttpHeaders.COOKIE, RefreshTokenCookieManager.REFRESH_TOKEN_COOKIE_NAME + "=" + refreshToken);
+            headers.add(HttpHeaders.COOKIE, RefreshTokenCookieProvider.REFRESH_TOKEN_COOKIE_NAME + "=" + refreshToken);
         }
         return restTemplate.exchange(LOGOUT_PATH, HttpMethod.POST, new HttpEntity<>(headers), String.class);
     }
@@ -359,7 +360,7 @@ class AuthTokenIntegrationTest {
     private String extractCookieValue(String setCookieHeader) {
         assertThat(setCookieHeader).isNotNull();
         String firstSegment = setCookieHeader.split(";", 2)[0];
-        String prefix = RefreshTokenCookieManager.REFRESH_TOKEN_COOKIE_NAME + "=";
+        String prefix = RefreshTokenCookieProvider.REFRESH_TOKEN_COOKIE_NAME + "=";
         assertThat(firstSegment).startsWith(prefix);
         return firstSegment.substring(prefix.length());
     }
@@ -368,7 +369,7 @@ class AuthTokenIntegrationTest {
         String setCookie = response.getHeaders().getFirst(HttpHeaders.SET_COOKIE);
         assertThat(setCookie)
                 .isNotNull()
-                .contains(RefreshTokenCookieManager.REFRESH_TOKEN_COOKIE_NAME + "=")
+                .contains(RefreshTokenCookieProvider.REFRESH_TOKEN_COOKIE_NAME + "=")
                 .contains("Max-Age=0")
                 .contains("HttpOnly")
                 .contains("Path=" + RefreshTokenCookieManager.REFRESH_TOKEN_COOKIE_PATH);

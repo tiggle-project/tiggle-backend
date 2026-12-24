@@ -33,12 +33,13 @@ public class AuthController implements AuthControllerDocs {
             HttpServletResponse response) {
         try {
             IssuedTokenPair tokenPair = authTokenService.refreshTokens(refreshToken);
-            ResponseCookie refreshCookie =
-                    refreshTokenCookieProvider.createRefreshTokenCookie(tokenPair.refreshToken());
+            ResponseCookie refreshCookie = RefreshTokenResponseCookieMapper.toResponseCookie(
+                    refreshTokenCookieProvider.createRefreshTokenCookie(tokenPair.refreshToken()));
             response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
             return TokenResponse.bearer(tokenPair.accessToken());
         } catch (BusinessException ex) {
-            ResponseCookie expiredCookie = refreshTokenCookieProvider.expireRefreshTokenCookie();
+            ResponseCookie expiredCookie = RefreshTokenResponseCookieMapper.toResponseCookie(
+                    refreshTokenCookieProvider.expireRefreshTokenCookie());
             response.addHeader(HttpHeaders.SET_COOKIE, expiredCookie.toString());
             throw ex;
         }
@@ -51,7 +52,8 @@ public class AuthController implements AuthControllerDocs {
             @CookieValue(name = RefreshTokenCookieProvider.REFRESH_TOKEN_COOKIE_NAME, required = false)
                     String refreshToken) {
         authTokenService.logout(authenticatedMember, refreshToken);
-        ResponseCookie expiredCookie = refreshTokenCookieProvider.expireRefreshTokenCookie();
+        ResponseCookie expiredCookie = RefreshTokenResponseCookieMapper.toResponseCookie(
+                refreshTokenCookieProvider.expireRefreshTokenCookie());
         return ResponseEntity.noContent()
                 .header(HttpHeaders.SET_COOKIE, expiredCookie.toString())
                 .build();

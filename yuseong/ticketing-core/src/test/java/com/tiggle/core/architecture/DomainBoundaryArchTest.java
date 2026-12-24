@@ -105,6 +105,18 @@ class DomainBoundaryArchTest {
     }
 
     @ArchTest
+    @DisplayName("application 계층은 HTTP 웹 프레임워크 타입에 의존하지 않는다")
+    void applicationLayerDoesNotDependOnHttpWebTypes(JavaClasses classes) {
+        noClasses()
+                .that()
+                .resideInAPackage("com.tiggle.core.*.application..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAnyPackage("org.springframework.http..", "jakarta.servlet..")
+                .check(classes);
+    }
+
+    @ArchTest
     @DisplayName("api 계층은 도메인 내부 계층에 의존하지 않는다")
     void apiLayerDoesNotDependOnInternalLayers(JavaClasses classes) {
         noClasses()
