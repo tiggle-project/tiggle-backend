@@ -133,6 +133,18 @@ class DomainBoundaryArchTest {
     }
 
     @ArchTest
+    @DisplayName("presentation 계층은 infrastructure 계층에 의존하지 않는다")
+    void presentationLayerDoesNotDependOnInfrastructureLayer(JavaClasses classes) {
+        noClasses()
+                .that()
+                .resideInAPackage("com.tiggle.core.*.presentation..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage("com.tiggle.core.*.infrastructure..")
+                .check(classes);
+    }
+
+    @ArchTest
     @DisplayName("도메인 내부 계층 간 순환 참조를 금지한다")
     void domainInternalLayersAreFreeOfCycles(JavaClasses classes) {
         for (String domain : DOMAINS) {
