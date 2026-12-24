@@ -23,8 +23,24 @@ public record RefreshTokenCookieSpec(
         }
     }
 
+    /** 로그나 예외 메시지에 Refresh Token 원문이 평문으로 노출되지 않도록 비어 있지 않은 값을 마스킹합니다. */
+    @Override
+    public String toString() {
+        String maskedValue = value.isEmpty() ? "" : "[REDACTED]";
+        return "RefreshTokenCookieSpec["
+                + "name=" + name
+                + ", value=" + maskedValue
+                + ", httpOnly=" + httpOnly
+                + ", secure=" + secure
+                + ", sameSite=" + sameSite
+                + ", path=" + path
+                + ", maxAge=" + maxAge
+                + ']';
+    }
+
     private static void requireNonBlank(String value, String fieldName) {
-        if (value == null || value.isBlank()) {
+        Objects.requireNonNull(value, fieldName + " must not be null");
+        if (value.isBlank()) {
             throw new IllegalArgumentException(fieldName + " must not be blank");
         }
     }

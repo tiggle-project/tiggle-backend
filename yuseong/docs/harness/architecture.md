@@ -64,4 +64,4 @@
 
 ## 8. 자동 검증(ArchUnit) 도입 시점
 
-- U7에서 `com.tngtech.archunit:archunit-junit5`와 `DomainBoundaryArchTest`를 도입해 공개 창구(`api`) 경계, 도메인 간 순환 참조 금지, `common`의 도메인 역참조 금지, 도메인 내부 계층 의존 방향(`domain` → `presentation`/`infrastructure` 금지)을 `./gradlew check`에서 자동 검증합니다.
+- `com.tngtech.archunit:archunit-junit5` 기반의 `DomainBoundaryArchTest`로 공개 창구(`api`) 경계와 도메인 간 순환 참조 금지, `common`의 도메인 역참조 금지, 도메인 내부 계층 의존 방향(`domain`과 `api`의 상위 및 내부 계층 참조 금지, `application`의 `infrastructure`, `presentation` 및 HTTP 웹 프레임워크 타입 의존 금지, `presentation`과 `infrastructure` 간 상호 참조 금지, 내부 계층 순환 참조 금지), 그리고 컨트롤러의 Swagger `*Docs` 분리 규칙을 `./gradlew check`에서 자동 검증합니다. 포트 도입 기준과 계층 경계 상세 배경은 [ADR-002](../adr/ADR-002-domain-port-and-layer-cycle-prevention.md)를 참고합니다.

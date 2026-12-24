@@ -6,6 +6,7 @@ import com.tiggle.core.auth.application.RefreshTokenCookieSpec;
 import com.tiggle.core.auth.domain.IssuedToken;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.http.HttpHeaders;
@@ -42,6 +43,7 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
     }
 
     private ResponseCookie toResponseCookie(RefreshTokenCookieSpec spec) {
+        Objects.requireNonNull(spec, "spec must not be null");
         return ResponseCookie.from(spec.name(), spec.value())
                 .httpOnly(spec.httpOnly())
                 .secure(spec.secure())

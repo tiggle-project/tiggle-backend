@@ -34,7 +34,24 @@ class RefreshTokenCookieSpecTest {
     }
 
     @Test
-    @DisplayName("name, sameSite, path가 null이거나 공백이면 생성을 거절한다")
+    @DisplayName("value가 비어 있지 않으면 toString()에서 토큰 원문을 마스킹한다")
+    void masksValueInToStringWhenValueIsPresent() {
+        RefreshTokenCookieSpec spec = validSpecBuilder().build();
+
+        assertThat(spec.toString()).doesNotContain("refresh-jwt-value").contains("value=[REDACTED]");
+    }
+
+    @Test
+    @DisplayName("만료 쿠키처럼 value가 빈 문자열이면 toString()에서 마스킹하지 않고 빈 값으로 유지한다")
+    void keepsEmptyValueVisibleInToStringForExpiredCookie() {
+        RefreshTokenCookieSpec spec =
+                validSpecBuilder().value("").maxAge(Duration.ZERO).build();
+
+        assertThat(spec.toString()).doesNotContain("[REDACTED]").contains("value=,");
+    }
+
+    @Test
+    @DisplayName("name, sameSite, path가 공백이면 생성을 거절한다")
     void rejectsBlankRequiredTextFields() {
         assertThatThrownBy(() -> validSpecBuilder().name(" ").build())
                 .isInstanceOf(IllegalArgumentException.class)
@@ -44,14 +61,26 @@ class RefreshTokenCookieSpecTest {
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("sameSite");
 
-        assertThatThrownBy(() -> validSpecBuilder().path(null).build())
+        assertThatThrownBy(() -> validSpecBuilder().path("   ").build())
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("path");
     }
 
     @Test
-    @DisplayName("value나 maxAge가 null이거나 maxAge가 음수이면 생성을 거절한다")
-    void rejectsNullValueOrInvalidMaxAge() {
+    @DisplayName("필수 필드가 null이면 모두 NullPointerException으로 생성을 거절한다")
+    void rejectsNullRequiredFieldsWithNullPointerException() {
+        assertThatThrownBy(() -> validSpecBuilder().name(null).build())
+                .isInstanceOf(NullPointerException.class)
+                .hasMessageContaining("name");
+
+        assertThatThrownBy(() -> validSpecBuilder().sameSite(null).build())
+                .isInstanceOf(NullPointerException.class)
+                .hasMessageContaining("sameSite");
+
+        assertThatThrownBy(() -> validSpecBuilder().path(null).build())
+                .isInstanceOf(NullPointerException.class)
+                .hasMessageContaining("path");
+
         assertThatThrownBy(() -> validSpecBuilder().value(null).build())
                 .isInstanceOf(NullPointerException.class)
                 .hasMessageContaining("value");
@@ -59,7 +88,11 @@ class RefreshTokenCookieSpecTest {
         assertThatThrownBy(() -> validSpecBuilder().maxAge(null).build())
                 .isInstanceOf(NullPointerException.class)
                 .hasMessageContaining("maxAge");
+    }
 
+    @Test
+    @DisplayName("maxAge가 음수이면 IllegalArgumentException으로 생성을 거절한다")
+    void rejectsNegativeMaxAge() {
         assertThatThrownBy(
                         () -> validSpecBuilder().maxAge(Duration.ofSeconds(-1)).build())
                 .isInstanceOf(IllegalArgumentException.class)

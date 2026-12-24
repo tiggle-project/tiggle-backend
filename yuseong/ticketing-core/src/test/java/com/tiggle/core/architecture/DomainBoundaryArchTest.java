@@ -112,7 +112,7 @@ class DomainBoundaryArchTest {
                 .resideInAPackage("com.tiggle.core.*.application..")
                 .should()
                 .dependOnClassesThat()
-                .resideInAnyPackage("org.springframework.http..", "jakarta.servlet..")
+                .resideInAnyPackage("org.springframework.http..", "org.springframework.web..", "jakarta.servlet..")
                 .check(classes);
     }
 
