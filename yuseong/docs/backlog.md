@@ -1,6 +1,6 @@
 # 마일스톤 간 이월 과제 백로그
 
-> 최종 갱신: 2026-12-23. 이전 마일스톤에서 의도적으로 후속 단계에 넘긴 기능 연결, 성능 측정, 품질 정비 및 정책 동기화 과제를 추적하는 단일 문서입니다. 새 마일스톤이나 이슈의 작업 단위 계획을 수립할 때 [work-unit-guide.md](harness/work-unit-guide.md) 절차에 따라 현재 단계에 해당하는 이월 과제를 먼저 확인하고 작업 단위에 반영합니다.
+> 최종 갱신: 2026-12-24. 이전 마일스톤에서 의도적으로 후속 단계에 넘긴 기능 연결, 성능 측정, 품질 정비 및 정책 동기화 과제를 추적하는 단일 문서입니다. 새 마일스톤이나 이슈의 작업 단위 계획을 수립할 때 [work-unit-guide.md](harness/work-unit-guide.md) 절차에 따라 현재 단계에 해당하는 이월 과제를 먼저 확인하고 작업 단위에 반영합니다.
 
 ## 상태 범례
 
@@ -67,3 +67,8 @@
   - **출처**: [README.md](milestones/README.md), [handoff-m1-1.md](handoff/handoff-m1-1.md), [handoff-m1-2.md](handoff/handoff-m1-2.md)
   - **배경과 내용**: 공용 API 명세와 팀 정책서가 확정되면 M1-1(토큰 수명, 탈퇴 조건 등)과 M1-2(행사 수정 제한, 예매 오픈, 이미지 제한, S3 운영 규칙 등)의 개인 결정 사항을 대조해 필요한 차이를 조정합니다.
   - **완료 조건**: 공용 명세와 개인 구현 간 차이를 점검하고 조정 결과 또는 유지 근거를 기록합니다.
+
+- **BL-011 (`open`)**: `RefreshTokenCookieManager` 계층 정리 및 `presentation -> infrastructure` 금지 ArchUnit 규칙 활성화
+  - **출처**: PR `#6` 2차 코드 리뷰 `P3`, [DomainBoundaryArchTest.java](../ticketing-core/src/test/java/com/tiggle/core/architecture/DomainBoundaryArchTest.java), [RefreshTokenCookieManager.java](../ticketing-core/src/main/java/com/tiggle/core/auth/infrastructure/RefreshTokenCookieManager.java)
+  - **배경과 내용**: 현재 `auth.presentation` 패키지의 `AuthController`와 `MemberController`가 `auth.infrastructure.RefreshTokenCookieManager`를 직접 참조하고 있어, `DomainBoundaryArchTest`에 `presentation -> infrastructure` 금지 규칙을 바로 추가하면 빌드가 실패합니다. `RefreshTokenCookieManager`를 `presentation` 계층이나 `application` 계층 포트로 정리한 뒤 `DomainBoundaryArchTest`에 `presentationLayerDoesNotDependOnInfrastructureLayer` 규칙을 활성화합니다.
+  - **완료 조건**: `auth` 도메인 컨트롤러가 `infrastructure` 패키지를 직접 참조하지 않도록 정리되고, `DomainBoundaryArchTest`의 `presentation -> infrastructure` 금지 규칙을 포함한 전체 테스트가 통과합니다.

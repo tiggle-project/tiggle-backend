@@ -147,9 +147,6 @@ public class OrganizerScheduleService {
 
         Map<String, Integer> normalized = new LinkedHashMap<>();
         for (ReplaceSeatLayoutCommand.GradeInput grade : grades) {
-            if (grade == null) {
-                throw new BusinessException(OrganizerErrorCode.INVALID_SEAT_GRADE_INPUT, "좌석 등급 항목이 비어 있습니다.");
-            }
             String name = SeatGrade.normalizeName(grade.name());
             Integer price = SeatGrade.validatePrice(grade.price());
             if (normalized.putIfAbsent(name, price) != null) {
@@ -174,9 +171,6 @@ public class OrganizerScheduleService {
         Set<SeatCoordinate> seenCoordinates = new HashSet<>(seats.size());
         List<NormalizedSeat> normalized = new ArrayList<>(seats.size());
         for (ReplaceSeatLayoutCommand.SeatInput seat : seats) {
-            if (seat == null) {
-                throw new BusinessException(OrganizerErrorCode.INVALID_SEAT_INPUT, "좌석 항목이 비어 있습니다.");
-            }
             String section = Seat.normalizeSection(seat.section());
             String rowLabel = Seat.normalizeRowLabel(seat.rowLabel());
             String seatNumber = Seat.normalizeSeatNumber(seat.seatNumber());

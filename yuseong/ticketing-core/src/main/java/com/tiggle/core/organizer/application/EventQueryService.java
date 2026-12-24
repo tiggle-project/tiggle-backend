@@ -60,35 +60,6 @@ public class EventQueryService {
         return PageResponse.from(summaryPage);
     }
 
-    private Map<Long, String> loadThumbnailUrlByEventId(List<Long> eventIds) {
-        List<EventImage> images = eventImageRepository.findByEventIdInOrderByIdAsc(eventIds);
-        Map<Long, String> thumbnailUrlByEventId = new HashMap<>();
-        for (EventImage image : images) {
-            thumbnailUrlByEventId.computeIfAbsent(
-                    image.getEventId(), ignored -> eventImageUrlResolver.resolve(image.getObjectKey()));
-        }
-        return thumbnailUrlByEventId;
-    }
-
-    private Map<Long, Instant> loadEarliestPerformanceAtByEventId(List<Long> eventIds) {
-        return eventScheduleRepository.findEarliestPerformanceAtByEventIds(eventIds).stream()
-                .collect(Collectors.toMap(
-                        EventScheduleRepository.EventEarliestPerformance::getEventId,
-                        EventScheduleRepository.EventEarliestPerformance::getEarliestPerformanceAt));
-    }
-
-    private EventSummary toEventSummary(Event event, String thumbnailUrl, Instant earliestPerformanceAt) {
-        return new EventSummary(
-                event.getId(),
-                event.getTitle(),
-                event.getVenue(),
-                event.getCategory(),
-                event.getCreatedAt(),
-                event.getUpdatedAt(),
-                thumbnailUrl,
-                earliestPerformanceAt);
-    }
-
     /** 공개 행사 상세 화면을 구성하기 위해 행사 정보와 이미지 URL 목록, 공연 일시 오름차순 회차 및 등급별 좌석 요약을 조회합니다. */
     public EventDetail getEventDetail(Long eventId) {
         Event event = eventRepository
@@ -129,6 +100,35 @@ public class EventQueryService {
                 .toList();
 
         return toEventDetail(event, imageDetails, scheduleDetails);
+    }
+
+    private Map<Long, String> loadThumbnailUrlByEventId(List<Long> eventIds) {
+        List<EventImage> images = eventImageRepository.findByEventIdInOrderByIdAsc(eventIds);
+        Map<Long, String> thumbnailUrlByEventId = new HashMap<>();
+        for (EventImage image : images) {
+            thumbnailUrlByEventId.computeIfAbsent(
+                    image.getEventId(), ignored -> eventImageUrlResolver.resolve(image.getObjectKey()));
+        }
+        return thumbnailUrlByEventId;
+    }
+
+    private Map<Long, Instant> loadEarliestPerformanceAtByEventId(List<Long> eventIds) {
+        return eventScheduleRepository.findEarliestPerformanceAtByEventIds(eventIds).stream()
+                .collect(Collectors.toMap(
+                        EventScheduleRepository.EventEarliestPerformance::getEventId,
+                        EventScheduleRepository.EventEarliestPerformance::getEarliestPerformanceAt));
+    }
+
+    private EventSummary toEventSummary(Event event, String thumbnailUrl, Instant earliestPerformanceAt) {
+        return new EventSummary(
+                event.getId(),
+                event.getTitle(),
+                event.getVenue(),
+                event.getCategory(),
+                event.getCreatedAt(),
+                event.getUpdatedAt(),
+                thumbnailUrl,
+                earliestPerformanceAt);
     }
 
     private EventDetail.ScheduleDetail toScheduleDetail(
