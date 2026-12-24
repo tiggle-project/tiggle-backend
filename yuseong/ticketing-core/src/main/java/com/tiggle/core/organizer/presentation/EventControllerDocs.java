@@ -7,6 +7,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.Instant;
 
@@ -17,6 +18,7 @@ public interface EventControllerDocs {
     @Operation(
             summary = "공개 행사 목록 동적 검색",
             description = "인증 여부와 무관하게 카테고리, 기간(공연 일시 기준), 판매 상태를 조합해 행사 목록을 페이지네이션해 조회합니다.")
+    @SecurityRequirements
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "행사 목록 조회 성공"),
         @ApiResponse(responseCode = "400", description = "잘못된 기간 범위(from > to), 허용되지 않은 정렬 필드 또는 페이지네이션 입력 오류")
@@ -35,6 +37,7 @@ public interface EventControllerDocs {
                     String sort);
 
     @Operation(summary = "공개 행사 상세 조회", description = "인증 여부와 무관하게 행사 상세 정보, 이미지 URL 목록, 회차 및 등급별 좌석 요약을 조회합니다.")
+    @SecurityRequirements
     @ApiResponses({
         @ApiResponse(responseCode = "200", description = "행사 상세 조회 성공"),
         @ApiResponse(responseCode = "404", description = "행사를 찾을 수 없음")

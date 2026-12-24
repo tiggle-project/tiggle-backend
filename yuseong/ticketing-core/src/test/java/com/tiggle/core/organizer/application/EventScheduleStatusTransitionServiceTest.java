@@ -131,11 +131,13 @@ class EventScheduleStatusTransitionServiceTest {
         assertThat(result).isEqualTo(new ScheduleStatusTransitionResult(0, 2, 0));
         assertThat(exactBoundary.getStatus()).isEqualTo(ScheduleStatus.CLOSED);
         assertThat(pastClose.getStatus()).isEqualTo(ScheduleStatus.CLOSED);
+        verifyNoInteractions(eventRepository);
     }
 
     @Test
-    @DisplayName("오픈 시각과 마감 시각이 모두 지난 SCHEDULED 회차는 OPEN을 거치지 않고 곧바로 CLOSED로 전환된다")
+    @DisplayName("오픈 시각과 마감 시각이 모두 지난 SCHEDULED 회차는 부모 Event 낙관적 락을 걸고 OPEN을 거치지 않고 곧바로 CLOSED로 전환된다")
     void closesDelayedScheduledDirectlyWithoutOpening() {
+        Event event = createEvent(EVENT_ID);
         EventSchedule delayedScheduled = createSchedule(
                 20L,
                 FIXED_NOW.minusSeconds(7200),
@@ -149,11 +151,13 @@ class EventScheduleStatusTransitionServiceTest {
                         eq(CLOSABLE_STATUSES), eq(FIXED_NOW), eq(0L), eq(DEFAULT_BATCH_PAGE)))
                 .willReturn(List.of(20L));
         given(eventScheduleRepository.findById(20L)).willReturn(Optional.of(delayedScheduled));
+        given(eventRepository.findByIdWithOptimisticForceIncrement(EVENT_ID)).willReturn(Optional.of(event));
 
         ScheduleStatusTransitionResult result = service.transitionDueSchedules();
 
         assertThat(result).isEqualTo(new ScheduleStatusTransitionResult(0, 1, 0));
         assertThat(delayedScheduled.getStatus()).isEqualTo(ScheduleStatus.CLOSED);
+        verify(eventRepository).findByIdWithOptimisticForceIncrement(EVENT_ID);
     }
 
     @Test
@@ -528,6 +532,95 @@ class EventScheduleStatusTransitionServiceTest {
                         100,
                         Duration.ofSeconds(-1)))
                 .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("batchSize가 0 이하이면 생성 시 IllegalArgumentException으로 거절한다")
+    void rejectsNonPositiveBatchSize() {
+        assertThatThrownBy(() -> new EventScheduleStatusTransitionService(
+                        eventRepository,
+                        eventScheduleRepository,
+                        createNoOpTransactionManager(),
+                        Clock.fixed(FIXED_NOW, ZoneOffset.UTC),
+                        0,
+                        Duration.ofSeconds(40)))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        assertThatThrownBy(() -> new EventScheduleStatusTransitionService(
+                        eventRepository,
+                        eventScheduleRepository,
+                        createNoOpTransactionManager(),
+                        Clock.fixed(FIXED_NOW, ZoneOffset.UTC),
+                        -5,
+                        Duration.ofSeconds(40)))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    @DisplayName("한 회차 처리 중 일반 RuntimeException이 발생해도 해당 회차만 실패 집계하고 다음 회차 전환을 계속 진행한다")
+    void isolatesUnexpectedRuntimeExceptionPerSchedule() {
+        Event event = createEvent(EVENT_ID);
+        EventSchedule healthySchedule = createSchedule(
+                51L, FIXED_NOW.minusSeconds(3600), FIXED_NOW, FIXED_NOW.plusSeconds(3600), FIXED_NOW.plusSeconds(7200));
+
+        given(eventScheduleRepository.findIdsToOpen(ScheduleStatus.SCHEDULED, FIXED_NOW, 0L, DEFAULT_BATCH_PAGE))
+                .willReturn(List.of(50L, 51L));
+        given(eventScheduleRepository.findIdsToClose(
+                        eq(CLOSABLE_STATUSES), eq(FIXED_NOW), eq(0L), eq(DEFAULT_BATCH_PAGE)))
+                .willReturn(List.of());
+        given(eventScheduleRepository.findById(50L)).willThrow(new IllegalStateException("예상치 못한 DB 오류"));
+        given(eventScheduleRepository.findById(51L)).willReturn(Optional.of(healthySchedule));
+        given(eventRepository.findByIdWithOptimisticForceIncrement(EVENT_ID)).willReturn(Optional.of(event));
+
+        ScheduleStatusTransitionResult result = service.transitionDueSchedules();
+
+        assertThat(result).isEqualTo(new ScheduleStatusTransitionResult(1, 0, 1));
+        assertThat(healthySchedule.getStatus()).isEqualTo(ScheduleStatus.OPEN);
+    }
+
+    @Test
+    @DisplayName("오픈 루프 도중 전체 시간 예산이 모두 소진되면 마감 루프를 실행하지 않고 안전하게 종료한다")
+    void skipsCloseLoopWhenTotalTimeBudgetExhaustedDuringOpenLoop() {
+        Pageable smallPage = PageRequest.of(0, 2);
+        MutableClock mutableClock = new MutableClock(FIXED_NOW);
+        PlatformTransactionManager advancingClockTxManager = new PlatformTransactionManager() {
+            @Override
+            public TransactionStatus getTransaction(TransactionDefinition definition) {
+                return new SimpleTransactionStatus();
+            }
+
+            @Override
+            public void commit(TransactionStatus status) {
+                // 첫 번째 오픈 회차 처리 중 전체 시간 예산(40초)이 모두 소진된 상황을 재현합니다.
+                mutableClock.advance(Duration.ofSeconds(40));
+            }
+
+            @Override
+            public void rollback(TransactionStatus status) {}
+        };
+        EventScheduleStatusTransitionService budgetedService = new EventScheduleStatusTransitionService(
+                eventRepository,
+                eventScheduleRepository,
+                advancingClockTxManager,
+                mutableClock,
+                2,
+                Duration.ofSeconds(40));
+
+        Event event = createEvent(EVENT_ID);
+        EventSchedule open1 = createSchedule(
+                1L, FIXED_NOW.minusSeconds(3600), FIXED_NOW, FIXED_NOW.plusSeconds(3600), FIXED_NOW.plusSeconds(7200));
+
+        given(eventScheduleRepository.findIdsToOpen(ScheduleStatus.SCHEDULED, FIXED_NOW, 0L, smallPage))
+                .willReturn(List.of(1L, 2L));
+        given(eventScheduleRepository.findById(1L)).willReturn(Optional.of(open1));
+        given(eventRepository.findByIdWithOptimisticForceIncrement(EVENT_ID)).willReturn(Optional.of(event));
+
+        ScheduleStatusTransitionResult result = budgetedService.transitionDueSchedules(FIXED_NOW);
+
+        assertThat(result).isEqualTo(new ScheduleStatusTransitionResult(1, 0, 0));
+        assertThat(open1.getStatus()).isEqualTo(ScheduleStatus.OPEN);
+        verify(eventScheduleRepository, never()).findById(2L);
+        verify(eventScheduleRepository, never()).findIdsToClose(CLOSABLE_STATUSES, FIXED_NOW, 0L, smallPage);
     }
 
     private static final class MutableClock extends Clock {

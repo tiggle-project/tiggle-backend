@@ -203,6 +203,15 @@ public class EventScheduleStatusTransitionService {
                 || schedule.getSalesCloseAt().isAfter(now)) {
             return false;
         }
+        // SCHEDULED에서 CLOSED로 직행 마감할 때도 행사 수정(updateEvent)과의 TOCTOU 경합을 차단하기 위해 부모 Event의 @Version을 강제 증가시킵니다.
+        if (schedule.getStatus() == ScheduleStatus.SCHEDULED) {
+            Event event = eventRepository
+                    .findByIdWithOptimisticForceIncrement(schedule.getEventId())
+                    .orElse(null);
+            if (event == null) {
+                return false;
+            }
+        }
         schedule.close();
         return true;
     }

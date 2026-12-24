@@ -24,6 +24,10 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -40,6 +44,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -77,6 +82,9 @@ class OrganizerScheduleIntegrationTest {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private StringRedisTemplate stringRedisTemplate;
@@ -224,7 +232,7 @@ class OrganizerScheduleIntegrationTest {
                 .isEqualTo("AUTH_ACCESS_DENIED");
 
         ResponseEntity<String> unauthResponse = postSchedule(event.getId(), validBody, null);
-        assertThat(unauthResponse.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertProblemDetail(unauthResponse, HttpStatus.UNAUTHORIZED, "AUTH_AUTHENTICATION_REQUIRED");
 
         ResponseEntity<String> notFoundResponse = postSchedule(999_999L, validBody, issueAccessToken(owner));
         assertThat(notFoundResponse.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
@@ -494,7 +502,7 @@ class OrganizerScheduleIntegrationTest {
                 .isEqualTo("AUTH_ACCESS_DENIED");
 
         ResponseEntity<String> unauthRes = putSeatLayout(schedule.getId(), body, null);
-        assertThat(unauthRes.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertProblemDetail(unauthRes, HttpStatus.UNAUTHORIZED, "AUTH_AUTHENTICATION_REQUIRED");
 
         ResponseEntity<String> notFoundRes = putSeatLayout(999_999L, body, issueAccessToken(owner));
         assertThat(notFoundRes.getStatusCode()).isEqualTo(HttpStatus.NOT_FOUND);
@@ -527,6 +535,76 @@ class OrganizerScheduleIntegrationTest {
         EventSchedule reloaded = eventScheduleRepository.findById(saved.getId()).orElseThrow();
         assertThat(reloaded.getVersion()).isEqualTo(1L);
         assertThat(seatRepository.findByScheduleIdOrderByIdAsc(saved.getId())).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("실제 HTTP 좌석 일괄 교체 요청이 낙관적 락 충돌을 만나면 GlobalExceptionHandler가 409 COMMON_CONFLICT ProblemDetail을 반환한다")
+    void returnsHttp409CommonConflictWhenSeatLayoutOptimisticLockFails() throws Exception {
+        Member organizer = saveOrganizer("org-seat-http-409", "org-seat-http-409@tiggle.dev", "주최자409");
+        Event event = saveEvent(organizer.getId());
+        EventSchedule saved = saveScheduledSchedule(event.getId());
+        String token = issueAccessToken(organizer);
+
+        TransactionTemplate outerTx = new TransactionTemplate(transactionManager);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        Future<ResponseEntity<String>> putFuture;
+        try {
+            // 선행 트랜잭션이 행 잠금을 유지한 상태에서 HTTP PUT 요청이 UPDATE 단계까지 진입해 대기하도록 동기화합니다.
+            putFuture = outerTx.execute(status -> {
+                jdbcTemplate.queryForObject(
+                        "SELECT id FROM event_schedules WHERE id = ? FOR UPDATE", Long.class, saved.getId());
+
+                Future<ResponseEntity<String>> future =
+                        executor.submit(() -> putSeatLayout(saved.getId(), validSeatLayoutJson(), token));
+
+                awaitTransactionLockWait();
+                jdbcTemplate.update("UPDATE event_schedules SET version = version + 1 WHERE id = ?", saved.getId());
+                return future;
+            });
+
+            ResponseEntity<String> response = putFuture.get(10, TimeUnit.SECONDS);
+
+            assertProblemDetail(response, HttpStatus.CONFLICT, "COMMON_CONFLICT");
+            assertThat(objectMapper.readTree(response.getBody()).path("status").asInt())
+                    .isEqualTo(409);
+            assertThat(seatRepository.findByScheduleIdOrderByIdAsc(saved.getId()))
+                    .isEmpty();
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    private void awaitTransactionLockWait() {
+        long deadlineNanos = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+        while (System.nanoTime() < deadlineNanos) {
+            Integer waitingCount = jdbcTemplate.queryForObject(
+                    "SELECT COUNT(*) FROM pg_stat_activity "
+                            + "WHERE datname = current_database() "
+                            + "AND pid <> pg_backend_pid() "
+                            + "AND wait_event_type = 'Lock' "
+                            + "AND wait_event = 'transactionid'",
+                    Integer.class);
+            if (waitingCount != null && waitingCount > 0) {
+                return;
+            }
+            try {
+                Thread.sleep(20);
+            } catch (InterruptedException ex) {
+                Thread.currentThread().interrupt();
+                throw new IllegalStateException("낙관적 락 대기 동기화 중 인터럽트가 발생했습니다.", ex);
+            }
+        }
+        throw new AssertionError("제한 시간 안에 HTTP 요청의 UPDATE 행 잠금 대기를 감지하지 못했습니다.");
+    }
+
+    private void assertProblemDetail(ResponseEntity<String> response, HttpStatus expectedStatus, String expectedCode)
+            throws Exception {
+        assertThat(response.getStatusCode()).isEqualTo(expectedStatus);
+        assertThat(response.getHeaders().getContentType()).isNotNull();
+        assertThat(response.getHeaders().getContentType().isCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .isTrue();
+        assertThat(objectMapper.readTree(response.getBody()).path("code").asText())
+                .isEqualTo(expectedCode);
     }
 
     private Member saveBuyer(String providerId, String email, String name) {

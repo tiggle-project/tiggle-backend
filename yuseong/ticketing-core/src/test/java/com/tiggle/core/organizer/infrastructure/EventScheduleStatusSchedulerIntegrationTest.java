@@ -1,6 +1,8 @@
 package com.tiggle.core.organizer.infrastructure;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tiggle.core.TestcontainersConfiguration;
 import com.tiggle.core.auth.domain.Member;
@@ -10,6 +12,8 @@ import com.tiggle.core.organizer.application.EventScheduleStatusTransitionServic
 import com.tiggle.core.organizer.application.ScheduleStatusTransitionResult;
 import com.tiggle.core.organizer.domain.Event;
 import com.tiggle.core.organizer.domain.EventCategory;
+import com.tiggle.core.organizer.domain.EventImage;
+import com.tiggle.core.organizer.domain.EventImageRepository;
 import com.tiggle.core.organizer.domain.EventRepository;
 import com.tiggle.core.organizer.domain.EventSchedule;
 import com.tiggle.core.organizer.domain.EventScheduleRepository;
@@ -40,6 +44,10 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -58,6 +66,9 @@ class EventScheduleStatusSchedulerIntegrationTest {
     private EventRepository eventRepository;
 
     @Autowired
+    private EventImageRepository eventImageRepository;
+
+    @Autowired
     private EventScheduleRepository eventScheduleRepository;
 
     @Autowired
@@ -68,6 +79,9 @@ class EventScheduleStatusSchedulerIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     @BeforeEach
     void setUp() {
@@ -239,6 +253,33 @@ class EventScheduleStatusSchedulerIntegrationTest {
         assertThat(openedCount).isEqualTo(101L);
     }
 
+    @Test
+    @DisplayName("마감 대상 OPEN 회차가 배치 크기(100건)를 초과하는 101건이어도 1회 실행으로 커서 루프를 통해 모두 CLOSED로 전환한다")
+    void transitionsAllCloseSchedulesAcrossBatchesInSingleRun() {
+        Member organizer = saveOrganizer("sched-batch-close-1", "sched-batch-close-1@tiggle.dev");
+        Event event = saveEvent(organizer.getId());
+        Instant now = Instant.parse("2026-12-21T12:00:00Z");
+
+        for (int i = 0; i < 101; i++) {
+            EventSchedule schedule = saveSchedule(
+                    event.getId(),
+                    now.minusSeconds(7200),
+                    now.minusSeconds(3600),
+                    now.minusSeconds(101 - i),
+                    now.plusSeconds(3600));
+            schedule.open();
+            eventScheduleRepository.save(schedule);
+        }
+
+        ScheduleStatusTransitionResult result = transitionService.transitionDueSchedules(now);
+        assertThat(result).isEqualTo(new ScheduleStatusTransitionResult(0, 101, 0));
+
+        long closedCount = eventScheduleRepository.findByEventIdOrderByPerformanceAtAsc(event.getId()).stream()
+                .filter(schedule -> schedule.getStatus() == ScheduleStatus.CLOSED)
+                .count();
+        assertThat(closedCount).isEqualTo(101L);
+    }
+
     private void runCompetingTask(
             String instanceName,
             LockingTaskExecutor executor,
@@ -272,11 +313,84 @@ class EventScheduleStatusSchedulerIntegrationTest {
                 .build());
     }
 
+    @Test
+    @DisplayName("SCHEDULED에서 CLOSED로 직행하는 마감과 행사 수정이 겹치면 낙관적 락 충돌로 동시에 성공하지 못한다")
+    void detectsConflictBetweenDelayedDirectCloseAndEventUpdate() throws Exception {
+        Member organizer = saveOrganizer("sched-toctou-1", "sched-toctou-1@tiggle.dev");
+        Event event = saveEvent(organizer.getId());
+        Instant now = Instant.parse("2026-12-21T12:00:00Z");
+        EventSchedule delayedSchedule = saveSchedule(
+                event.getId(),
+                now.minusSeconds(7200),
+                now.minusSeconds(3600),
+                now.minusSeconds(60),
+                now.plusSeconds(3600));
+
+        TransactionTemplate txTemplate = new TransactionTemplate(transactionManager);
+        txTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        try {
+            assertThatThrownBy(() -> txTemplate.executeWithoutResult(status -> {
+                        Event lockedEvent = eventRepository
+                                .findByIdWithOptimisticForceIncrement(event.getId())
+                                .orElseThrow();
+                        boolean hasOpenedOrClosed = eventScheduleRepository.existsByEventIdAndStatusIn(
+                                event.getId(), List.of(ScheduleStatus.OPEN, ScheduleStatus.CLOSED));
+                        assertThat(hasOpenedOrClosed).isFalse();
+
+                        // 행사 수정 트랜잭션이 아직 커밋되기 전에 별도 스레드에서 SCHEDULED -> CLOSED 직행 마감을 먼저 커밋합니다.
+                        Future<ScheduleStatusTransitionResult> closeFuture =
+                                executor.submit(() -> transitionService.transitionDueSchedules(now));
+                        try {
+                            ScheduleStatusTransitionResult result = closeFuture.get(10, TimeUnit.SECONDS);
+                            assertThat(result.closedCount()).isEqualTo(1);
+                        } catch (Exception ex) {
+                            throw new RuntimeException(ex);
+                        }
+
+                        lockedEvent.update(
+                                organizer.getId(),
+                                "동시 수정된 제목",
+                                lockedEvent.getDescription(),
+                                lockedEvent.getVenue(),
+                                lockedEvent.getCategory(),
+                                false);
+                    }))
+                    .isInstanceOf(ObjectOptimisticLockingFailureException.class);
+        } finally {
+            executor.shutdownNow();
+        }
+
+        assertThat(findStatus(delayedSchedule.getId())).isEqualTo(ScheduleStatus.CLOSED);
+    }
+
+    @Test
+    @DisplayName("cleanUp은 event_images 행이 남아 있어도 외래 키 제약 위반 없이 모든 테이블을 정리한다")
+    void cleanUpDeletesEventImagesBeforeEvents() {
+        Member organizer = saveOrganizer("sched-cleanup-1", "sched-cleanup-1@tiggle.dev");
+        Event event = saveEvent(organizer.getId());
+        String objectKey = EventImage.generateObjectKey(event.getId(), "image/png");
+        eventImageRepository.save(EventImage.builder()
+                .eventId(event.getId())
+                .objectKey(objectKey)
+                .contentType("image/png")
+                .fileSize(1024L)
+                .currentImageCount(0L)
+                .build());
+
+        try {
+            assertThatCode(this::cleanUp).doesNotThrowAnyException();
+        } finally {
+            eventImageRepository.deleteAllInBatch();
+        }
+    }
+
     private void cleanUp() {
         jdbcTemplate.update("DELETE FROM shedlock");
         seatRepository.deleteAllInBatch();
         seatGradeRepository.deleteAllInBatch();
         eventScheduleRepository.deleteAllInBatch();
+        eventImageRepository.deleteAllInBatch();
         eventRepository.deleteAllInBatch();
         memberRepository.deleteAll();
     }

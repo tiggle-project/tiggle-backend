@@ -28,6 +28,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.client.TestRestTemplate;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 
 @Import(TestcontainersConfiguration.class)
@@ -276,30 +277,51 @@ class EventSearchIntegrationTest {
     }
 
     @Test
-    @DisplayName("from이 to보다 늦거나 허용되지 않은 sort, 잘못된 페이지네이션 파라미터는 400 Bad Request로 거절한다")
-    void rejectsInvalidDateRangeSortAndPaginationParameters() throws Exception {
-        ResponseEntity<String> invalidRange = restTemplate.getForEntity(
-                PUBLIC_EVENTS_PATH + "?from=2026-12-20T00:00:00Z&to=2026-12-10T00:00:00Z", String.class);
-        assertThat(invalidRange.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(objectMapper.readTree(invalidRange.getBody()).path("code").asText())
-                .isEqualTo("COMMON_INVALID_INPUT");
+    @DisplayName("페이지 크기가 100을 초과해 요청되면 최대 상한인 100으로 보정되어 응답한다")
+    void capsPageSizeAtMaxLimit100() throws Exception {
+        saveEvent("상한 테스트 콘서트", EventCategory.CONCERT);
 
-        assertThat(restTemplate
-                        .getForEntity(PUBLIC_EVENTS_PATH + "?sort=venue,asc", String.class)
-                        .getStatusCode())
-                .isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(restTemplate
-                        .getForEntity(PUBLIC_EVENTS_PATH + "?sort=createdAt,invalid", String.class)
-                        .getStatusCode())
-                .isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(restTemplate
-                        .getForEntity(PUBLIC_EVENTS_PATH + "?page=-1", String.class)
-                        .getStatusCode())
-                .isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(restTemplate
-                        .getForEntity(PUBLIC_EVENTS_PATH + "?size=0", String.class)
-                        .getStatusCode())
-                .isEqualTo(HttpStatus.BAD_REQUEST);
+        ResponseEntity<String> response =
+                restTemplate.getForEntity(PUBLIC_EVENTS_PATH + "?page=0&size=150", String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode json = objectMapper.readTree(response.getBody());
+        assertThat(json.path("size").asInt()).isEqualTo(100);
+        assertThat(json.path("totalElements").asLong()).isEqualTo(1L);
+    }
+
+    @Test
+    @DisplayName("from이 to보다 늦거나 허용되지 않은 sort, 잘못된 페이지네이션 및 형식 오류 파라미터는 400 Bad Request ProblemDetail로 거절한다")
+    void rejectsInvalidDateRangeSortAndPaginationParameters() throws Exception {
+        assertBadRequestProblemDetail(
+                restTemplate.getForEntity(
+                        PUBLIC_EVENTS_PATH + "?from=2026-12-20T00:00:00Z&to=2026-12-10T00:00:00Z", String.class),
+                "COMMON_INVALID_INPUT");
+        assertBadRequestProblemDetail(
+                restTemplate.getForEntity(PUBLIC_EVENTS_PATH + "?sort=venue,asc", String.class),
+                "COMMON_INVALID_INPUT");
+        assertBadRequestProblemDetail(
+                restTemplate.getForEntity(PUBLIC_EVENTS_PATH + "?sort=createdAt,invalid", String.class),
+                "COMMON_INVALID_INPUT");
+        assertBadRequestProblemDetail(
+                restTemplate.getForEntity(PUBLIC_EVENTS_PATH + "?page=-1", String.class), "COMMON_INVALID_INPUT");
+        assertBadRequestProblemDetail(
+                restTemplate.getForEntity(PUBLIC_EVENTS_PATH + "?size=0", String.class), "COMMON_INVALID_INPUT");
+        assertBadRequestProblemDetail(
+                restTemplate.getForEntity(PUBLIC_EVENTS_PATH + "?category=INVALID_CATEGORY", String.class),
+                "COMMON_INVALID_INPUT");
+        assertBadRequestProblemDetail(
+                restTemplate.getForEntity(PUBLIC_EVENTS_PATH + "?from=not-a-timestamp", String.class),
+                "COMMON_INVALID_INPUT");
+    }
+
+    private void assertBadRequestProblemDetail(ResponseEntity<String> response, String expectedCode) throws Exception {
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
+        assertThat(response.getHeaders().getContentType()).isNotNull();
+        assertThat(response.getHeaders().getContentType().isCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
+                .isTrue();
+        assertThat(objectMapper.readTree(response.getBody()).path("code").asText())
+                .isEqualTo(expectedCode);
     }
 
     private List<Long> extractIds(JsonNode pageJson) {

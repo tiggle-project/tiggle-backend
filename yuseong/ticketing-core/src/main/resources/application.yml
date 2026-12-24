@@ -66,6 +66,8 @@ tiggle:
       access-key: ${TIGGLE_STORAGE_S3_ACCESS_KEY:}
       secret-key: ${TIGGLE_STORAGE_S3_SECRET_KEY:}
       presigned-url-expiration: ${TIGGLE_STORAGE_S3_PRESIGNED_URL_EXPIRATION:5m}
+      api-call-attempt-timeout: ${TIGGLE_STORAGE_S3_API_CALL_ATTEMPT_TIMEOUT:3s}
+      api-call-timeout: ${TIGGLE_STORAGE_S3_API_CALL_TIMEOUT:8s}
   scheduler:
     schedule-status:
       cron: ${TIGGLE_SCHEDULER_SCHEDULE_STATUS_CRON:0 * * * * *}

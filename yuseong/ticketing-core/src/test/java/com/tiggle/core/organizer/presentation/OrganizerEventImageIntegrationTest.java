@@ -214,21 +214,11 @@ class OrganizerEventImageIntegrationTest {
         String token = issueAccessToken(organizer);
 
         ResponseEntity<String> invalidTypeResponse = postPresignedUrl(event.getId(), "image/gif", 1024L, token);
-        assertThat(invalidTypeResponse.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(objectMapper
-                        .readTree(invalidTypeResponse.getBody())
-                        .path("code")
-                        .asText())
-                .isEqualTo("ORG_INVALID_IMAGE_TYPE");
+        assertProblemDetail(invalidTypeResponse, HttpStatus.BAD_REQUEST, "ORG_INVALID_IMAGE_TYPE");
 
         ResponseEntity<String> oversizedResponse =
                 postPresignedUrl(event.getId(), "image/png", EventImage.MAX_FILE_SIZE_BYTES + 1, token);
-        assertThat(oversizedResponse.getStatusCode()).isEqualTo(HttpStatus.BAD_REQUEST);
-        assertThat(objectMapper
-                        .readTree(oversizedResponse.getBody())
-                        .path("code")
-                        .asText())
-                .isEqualTo("ORG_INVALID_IMAGE_SIZE");
+        assertProblemDetail(oversizedResponse, HttpStatus.BAD_REQUEST, "ORG_INVALID_IMAGE_SIZE");
 
         for (int i = 0; i < EventImage.MAX_IMAGES_PER_EVENT; i++) {
             byte[] payload = ("image-body-" + i).getBytes(StandardCharsets.UTF_8);
@@ -238,21 +228,55 @@ class OrganizerEventImageIntegrationTest {
         }
 
         ResponseEntity<String> sixthPresignResponse = postPresignedUrl(event.getId(), "image/webp", 512L, token);
-        assertThat(sixthPresignResponse.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(objectMapper
-                        .readTree(sixthPresignResponse.getBody())
-                        .path("code")
-                        .asText())
-                .isEqualTo("ORG_EVENT_IMAGE_LIMIT_EXCEEDED");
+        assertProblemDetail(sixthPresignResponse, HttpStatus.CONFLICT, "ORG_EVENT_IMAGE_LIMIT_EXCEEDED");
 
         String extraKey = EventImage.generateObjectKey(event.getId(), "image/webp");
         ResponseEntity<String> sixthRegisterResponse = postRegisterImage(event.getId(), extraKey, token);
-        assertThat(sixthRegisterResponse.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-        assertThat(objectMapper
-                        .readTree(sixthRegisterResponse.getBody())
-                        .path("code")
-                        .asText())
-                .isEqualTo("ORG_EVENT_IMAGE_LIMIT_EXCEEDED");
+        assertProblemDetail(sixthRegisterResponse, HttpStatus.CONFLICT, "ORG_EVENT_IMAGE_LIMIT_EXCEEDED");
+    }
+
+    @Test
+    @DisplayName("이미지 요청 DTO가 빈 본문이거나 공백 입력이면 @Valid 검증으로 400 COMMON_INVALID_INPUT과 errors 필드를 반환한다")
+    void rejectsBlankAndEmptyImageRequestBodiesWithValidationErrors() throws Exception {
+        Member organizer = saveOrganizer("org-img-valid", "org-img-valid@tiggle.dev", "주최자검증");
+        Event event = saveEvent(organizer.getId());
+        String token = issueAccessToken(organizer);
+
+        ResponseEntity<String> emptyPresignResponse = restTemplate.exchange(
+                "/api/v1/organizer/events/" + event.getId() + "/images/presigned-url",
+                HttpMethod.POST,
+                jsonEntity("{}", token),
+                String.class);
+        assertProblemDetail(emptyPresignResponse, HttpStatus.BAD_REQUEST, "COMMON_INVALID_INPUT");
+        JsonNode emptyPresignJson = objectMapper.readTree(emptyPresignResponse.getBody());
+        assertThat(emptyPresignJson.path("errors").findValuesAsText("field")).contains("contentType", "fileSize");
+
+        ResponseEntity<String> blankPresignResponse = restTemplate.exchange(
+                "/api/v1/organizer/events/" + event.getId() + "/images/presigned-url",
+                HttpMethod.POST,
+                jsonEntity("{\"contentType\": \"   \", \"fileSize\": 1024}", token),
+                String.class);
+        assertProblemDetail(blankPresignResponse, HttpStatus.BAD_REQUEST, "COMMON_INVALID_INPUT");
+        JsonNode blankPresignJson = objectMapper.readTree(blankPresignResponse.getBody());
+        assertThat(blankPresignJson.path("errors").findValuesAsText("field")).contains("contentType");
+
+        ResponseEntity<String> emptyRegisterResponse = restTemplate.exchange(
+                "/api/v1/organizer/events/" + event.getId() + "/images",
+                HttpMethod.POST,
+                jsonEntity("{}", token),
+                String.class);
+        assertProblemDetail(emptyRegisterResponse, HttpStatus.BAD_REQUEST, "COMMON_INVALID_INPUT");
+        JsonNode emptyRegisterJson = objectMapper.readTree(emptyRegisterResponse.getBody());
+        assertThat(emptyRegisterJson.path("errors").findValuesAsText("field")).contains("objectKey");
+
+        ResponseEntity<String> blankRegisterResponse = restTemplate.exchange(
+                "/api/v1/organizer/events/" + event.getId() + "/images",
+                HttpMethod.POST,
+                jsonEntity("{\"objectKey\": \"   \"}", token),
+                String.class);
+        assertProblemDetail(blankRegisterResponse, HttpStatus.BAD_REQUEST, "COMMON_INVALID_INPUT");
+        JsonNode blankRegisterJson = objectMapper.readTree(blankRegisterResponse.getBody());
+        assertThat(blankRegisterJson.path("errors").findValuesAsText("field")).contains("objectKey");
     }
 
     @Test
