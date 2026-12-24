@@ -12,13 +12,13 @@
 
 ### M1-3 좌석 조회와 예약
 
-- **BL-001 (`open`)**: `AUTH-05` 회원 탈퇴 시 진행 중 예약 검사 연결
-  - **출처**: [handoff-m1-1.md](handoff/handoff-m1-1.md) (M1-1 U7)
-  - **배경과 내용**: M1-1 시점에는 예약 도메인이 아직 없어 회원 탈퇴 시 진행 중 예약 존재 여부 검사를 연결하지 못했습니다. M1-3 작업 5에서 `reservation` 공개 API를 통해 진행 중 예약이 있는 회원의 탈퇴를 거절하도록 연결합니다.
+- **BL-001 (`in_progress`)**: `AUTH-05` 회원 탈퇴 시 진행 중 예약 검사 연결
+  - **출처**: [handoff-m1-1.md](handoff/handoff-m1-1.md) (M1-1 U7), [m1-3.md](work-units/m1-3.md) (M1-3 U7 편입)
+  - **배경과 내용**: M1-1 시점에는 예약 도메인이 아직 없어 회원 탈퇴 시 진행 중 예약 존재 여부 검사를 연결하지 못했습니다. 도메인 간 순환 참조를 막기 위해 `auth.api`에 `MemberWithdrawalGuard` 포트를 두고 `reservation` 도메인이 이를 구현해 DB 상태가 `PENDING` 또는 `CONFIRMED`인 예약이 있는 회원의 탈퇴를 거절(`409`)하도록 M1-3 U7에서 연결합니다.
   - **완료 조건**: 진행 중 예약이 있을 때 탈퇴 거절(`409`)과 없을 때 정상 탈퇴를 확인하는 통합 테스트가 통과합니다.
 
-- **BL-009 (`open`)**: 예매 및 대기열 진입 시 서버 시각 기준 실시간 검증과 주최자 수정 제한 동기화
-  - **출처**: [ADR-005-schedule-transition-batch-loop-and-realtime-time-validation.md](adr/ADR-005-schedule-transition-batch-loop-and-realtime-time-validation.md), [handoff-m1-2.md](handoff/handoff-m1-2.md)
+- **BL-009 (`in_progress`)**: 예매 및 대기열 진입 시 서버 시각 기준 실시간 검증과 주최자 수정 제한 동기화
+  - **출처**: [ADR-005-schedule-transition-batch-loop-and-realtime-time-validation.md](adr/ADR-005-schedule-transition-batch-loop-and-realtime-time-validation.md), [handoff-m1-2.md](handoff/handoff-m1-2.md), [m1-3.md](work-units/m1-3.md) (M1-3 U1, U2, U4 편입)
   - **배경과 내용**: 정각 20:00:00에 스케줄러가 DB의 `status` 컬럼을 `OPEN`으로 커밋하기 전의 짧은 틈(수백 밀리초~수 초)에서도 예매와 대기열 진입이 0초 지연으로 동작해야 합니다. M1-3에서 예매 진입(및 추후 대기열 진입) 시 클라이언트 시각이 아닌 서버 수신 시각(`Clock.instant()`) 기준으로 `status != CLOSED && salesOpenAt <= now < salesCloseAt`이면 통과시키고, 정각 락 경합을 피하기 위해 DB `status` 갱신은 스케줄러에 위임합니다. 아울러 정각 새로고침 시 버튼 활성화를 위해 행사 상세 조회 응답의 유효 상태(`effectiveStatus(now)`) 계산을 함께 검토하고, 정각 직후 수정과 예매의 충돌을 막기 위해 `OrganizerScheduleService.replaceSeatLayout`과 `OrganizerEventCommandService.updateEvent`의 제한 조건에도 `salesOpenAt <= now` 차단을 동기화합니다.
   - **완료 조건**: 정각 직후 아직 DB `status`가 `SCHEDULED`인 회차에서 서버 시각 기준으로 예매가 허용되고, 오픈 시각 이전 요청과 마감 시각 이후 요청은 거절되며, 오픈 시각이 도래한 `SCHEDULED` 회차의 좌석 배치 교체와 행사 수정이 차단되는 단위 및 통합 테스트가 통과합니다.
 
