@@ -148,7 +148,7 @@ public class GlobalExceptionHandler {
         }
         CommonErrorCode errorCode = CommonErrorCode.INTERNAL_ERROR;
         log.error("처리되지 않은 예외가 발생했습니다: uri={}", request.getRequestURI(), ex);
-        // 내부 예외 메시지나 스택 트레이스가 클라이언트에 노출되지 않도록 고정 기본 메시지만 사용합니다.
+        // 내부 예외 메시지나 스택 트레이스가 클라이언트에 노출되는 것을 방지하기 위해 고정 기본 메시지만 사용합니다.
         ProblemDetail problemDetail =
                 problemDetailFactory.create(errorCode, errorCode.getDefaultMessage(), request.getRequestURI());
         return toProblemResponse(errorCode, problemDetail);

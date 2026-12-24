@@ -50,6 +50,31 @@ class OpenApiIntegrationTest {
     }
 
     @Test
+    @DisplayName("공개 행사 조회 API는 OpenAPI 명세에서 전역 bearerAuth 보안 요구를 해제한다")
+    void publicEventEndpointsDisableGlobalSecurityRequirement() throws Exception {
+        ResponseEntity<String> response = restTemplate.getForEntity("/v3/api-docs", String.class);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode root = objectMapper.readTree(response.getBody());
+
+        JsonNode refreshSecurity = root.path("paths")
+                .path("/api/v1/auth/token/refresh")
+                .path("post")
+                .path("security");
+        assertThat(refreshSecurity.isArray()).isTrue();
+        assertThat(refreshSecurity).isEmpty();
+
+        JsonNode searchEventsSecurity =
+                root.path("paths").path("/api/v1/events").path("get").path("security");
+        JsonNode getEventDetailSecurity =
+                root.path("paths").path("/api/v1/events/{eventId}").path("get").path("security");
+        assertThat(searchEventsSecurity.isArray()).isTrue();
+        assertThat(searchEventsSecurity).isEmpty();
+        assertThat(getEventDetailSecurity.isArray()).isTrue();
+        assertThat(getEventDetailSecurity).isEmpty();
+    }
+
+    @Test
     @DisplayName("GET /swagger-ui/index.html이 200 OK와 Swagger UI 페이지를 반환한다")
     void swaggerUiReturnsHtmlPage() {
         ResponseEntity<String> response = restTemplate.getForEntity("/swagger-ui/index.html", String.class);

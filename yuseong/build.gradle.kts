@@ -62,6 +62,7 @@ subprojects {
 
     tasks.named<JavaCompile>("compileJava") {
         options.errorprone.enabled.set(true)
+        options.errorprone.excludedPaths.set(".*/build/generated/.*")
     }
 
     tasks.named<JavaCompile>("compileTestJava") {

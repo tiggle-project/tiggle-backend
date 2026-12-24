@@ -1,8 +1,8 @@
 package com.tiggle.core.auth.presentation;
 
 import com.tiggle.core.auth.application.MemberService;
+import com.tiggle.core.auth.application.RefreshTokenCookieProvider;
 import com.tiggle.core.auth.domain.AuthenticatedMember;
-import com.tiggle.core.auth.infrastructure.RefreshTokenCookieManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
@@ -20,7 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class MemberController implements MemberControllerDocs {
 
     private final MemberService memberService;
-    private final RefreshTokenCookieManager refreshTokenCookieManager;
+    private final RefreshTokenCookieProvider refreshTokenCookieProvider;
 
     @Override
     @GetMapping("/me")
@@ -32,7 +32,8 @@ public class MemberController implements MemberControllerDocs {
     @DeleteMapping("/me")
     public ResponseEntity<Void> withdrawMe(@AuthenticationPrincipal AuthenticatedMember authenticatedMember) {
         memberService.withdrawMe(authenticatedMember);
-        ResponseCookie expiredCookie = refreshTokenCookieManager.expireRefreshTokenCookie();
+        ResponseCookie expiredCookie = RefreshTokenResponseCookieMapper.toResponseCookie(
+                refreshTokenCookieProvider.expireRefreshTokenCookie());
         return ResponseEntity.noContent()
                 .header(HttpHeaders.SET_COOKIE, expiredCookie.toString())
                 .build();

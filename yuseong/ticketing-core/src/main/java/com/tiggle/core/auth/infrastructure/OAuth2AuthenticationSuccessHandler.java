@@ -1,9 +1,12 @@
 package com.tiggle.core.auth.infrastructure;
 
 import com.tiggle.core.auth.application.AuthTokenService;
+import com.tiggle.core.auth.application.RefreshTokenCookieProvider;
+import com.tiggle.core.auth.application.RefreshTokenCookieSpec;
 import com.tiggle.core.auth.domain.IssuedToken;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.http.HttpHeaders;
@@ -20,7 +23,7 @@ import org.springframework.stereotype.Component;
 public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccessHandler {
 
     private final AuthTokenService authTokenService;
-    private final RefreshTokenCookieManager refreshTokenCookieManager;
+    private final RefreshTokenCookieProvider refreshTokenCookieProvider;
     private final OAuth2Properties oauth2Properties;
 
     @Override
@@ -31,10 +34,22 @@ public class OAuth2AuthenticationSuccessHandler implements AuthenticationSuccess
         }
 
         IssuedToken refreshToken = authTokenService.issueRefreshToken(principal.getMemberId());
-        ResponseCookie refreshCookie = refreshTokenCookieManager.createRefreshTokenCookie(refreshToken);
+        ResponseCookie refreshCookie =
+                toResponseCookie(refreshTokenCookieProvider.createRefreshTokenCookie(refreshToken));
 
         response.addHeader(HttpHeaders.SET_COOKIE, refreshCookie.toString());
         response.setStatus(HttpStatus.FOUND.value());
         response.setHeader(HttpHeaders.LOCATION, oauth2Properties.redirectUri());
+    }
+
+    private ResponseCookie toResponseCookie(RefreshTokenCookieSpec spec) {
+        Objects.requireNonNull(spec, "spec must not be null");
+        return ResponseCookie.from(spec.name(), spec.value())
+                .httpOnly(spec.httpOnly())
+                .secure(spec.secure())
+                .sameSite(spec.sameSite())
+                .path(spec.path())
+                .maxAge(spec.maxAge())
+                .build();
     }
 }

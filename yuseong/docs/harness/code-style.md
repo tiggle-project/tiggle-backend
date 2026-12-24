@@ -14,8 +14,20 @@
 
 - 코드만 봐도 알 수 있는 "무엇을 하는지"를 설명하는 주석은 쓰지 않습니다.
 - 주석은 **왜 이렇게 결정했는지(정책 배경, 동시성 제약, 외부 라이브러리 버그 우회, 의도적인 트레이드오프)**를 남길 때만 작성합니다.
+- 메서드 주석과 메서드 내부의 인라인 주석은 `"~하기 위해 ~합니다."`처럼 목적을 먼저 밝히는 문체로 통일하며, 클래스 주석은 역할을 설명하는 평서문을 기본으로 하되 빈 분리나 정책처럼 특별한 배경이 있을 때만 이유를 앞에 적습니다.
 - 임시 우회나 스파이크 전용 제약에는 이유와 해소 조건을 한 줄로 함께 적습니다.
 - 코드를 바꿀 때 기존 주석이 사실과 어긋나게 되면 주석도 같은 단위에서 함께 수정하거나 삭제합니다.
+
+## 계층별 기준 파일 (Exemplar)
+
+세부 스타일 규칙을 문서에 중복 나열하지 않고 아래 기준 파일(`com.tiggle.core` 하위)의 어노테이션, 주석 문체, 네이밍, 응답 구성을 표준으로 삼습니다.
+
+- **도메인 엔티티**: `organizer/domain/Event.java`, `organizer/domain/EventSchedule.java`
+- **리포지토리와 동적 검색**: `organizer/domain/EventRepository.java`, `organizer/infrastructure/EventSearchRepositoryImpl.java`
+- **명령 및 조회 서비스**: `organizer/application/OrganizerEventCommandService.java`, `organizer/application/EventQueryService.java`
+- **컨트롤러와 Swagger 문서**: `organizer/presentation/OrganizerEventController.java`, `organizer/presentation/OrganizerEventControllerDocs.java`
+- **요청 및 응답 DTO**: `organizer/presentation/CreateEventRequest.java`, `organizer/presentation/EventDetailResponse.java`
+- **단위 및 통합 테스트**: `organizer/application/OrganizerEventCommandServiceTest.java`, `organizer/presentation/OrganizerEventIntegrationTest.java`, `organizer/presentation/EventQueryIntegrationTest.java`
 
 ## 린트·정적 분석으로 위임한 영역
 

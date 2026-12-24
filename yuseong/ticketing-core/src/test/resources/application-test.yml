@@ -21,3 +21,17 @@ tiggle:
       secure: false
   oauth2:
     redirect-uri: http://localhost:3000/oauth2/callback
+  storage:
+    public-base-url: https://cdn.tiggle.test
+    s3:
+      bucket: tiggle-events-test
+      region: ap-northeast-2
+      endpoint: http://localhost:4566
+      path-style-access: true
+      access-key: test-access-key
+      secret-key: test-secret-key
+      presigned-url-expiration: 5m
+  scheduler:
+    schedule-status:
+      cron: "-"
+      lock-at-least-for: PT30S
