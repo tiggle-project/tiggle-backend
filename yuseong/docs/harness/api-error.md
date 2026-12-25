@@ -1,4 +1,4 @@
-# API·예외·트랜잭션 컨벤션
+# API, 예외, 트랜잭션 컨벤션
 
 이 문서는 REST API 응답 형식, RFC 9457 기반 에러 처리, 페이지네이션, 시간 표기, 예외 계층 및 트랜잭션 경계 규칙을 정의합니다.
 
@@ -35,7 +35,7 @@
 - `com.tiggle.core.common`에 `ErrorCode` 인터페이스(`HttpStatus`, `code`, `defaultMessage`)와 최상위 unchecked 예외 `BusinessException`을 둡니다.
 - 각 도메인은 자기 도메인 패키지에 전용 `ErrorCode` enum을 정의합니다. 코드명은 `{도메인접두사}_{의미}` 형식을 따릅니다(예: `AUTH_INVALID_TOKEN`, `RSV_EXPIRED`, `PAY_AMOUNT_MISMATCH`).
 - 전역 예외 처리기(`@RestControllerAdvice`) 한 곳에서 `BusinessException`, Bean Validation(`MethodArgumentNotValidException`), 기타 시스템 예외를 `ProblemDetail`로 변환합니다.
-- 예상치 못한 시스템 예외는 `500 Internal Server Error`와 일반적인 안내 메시지로 마스킹하며, 내부 스택 트레이스·SQL 오류·환경 정보는 응답 본문에 절대 노출하지 않습니다.
+- 예상치 못한 시스템 예외는 `500 Internal Server Error`와 일반적인 안내 메시지로 마스킹하며, 내부 스택 트레이스, SQL 오류, 환경 정보는 응답 본문에 절대 노출하지 않습니다.
 
 ## 4. 페이지네이션 정책
 
@@ -43,14 +43,14 @@
 - **오프셋 기반 (기본)**:
   - 요청 파라미터: `page` (0-based, 기본 `0`), `size` (기본 `20`, 최대 `100` 상한 강제), `sort`
   - 응답 필드: `items`, `page`, `size`, `totalElements`, `totalPages`, `hasNext`
-- **커서 기반 (대용량·실시간 목록 허용)**:
+- **커서 기반 (대용량 및 실시간 목록 허용)**:
   - 감사 로그나 대용량 피드처럼 깊은 페이지 성능이 중요한 조회에 한해 커서 기반(`cursor`, `size` 요청 / `items`, `nextCursor`, `hasNext` 응답)을 허용합니다.
 
 ## 5. 시간 표기와 타임존 정책
 
 - **DB 저장**: PostgreSQL `TIMESTAMPTZ` 컬럼을 사용합니다.
 - **Java 표현**: 시점(timestamp)은 `java.time.Instant`를 기본으로 사용합니다. (달력 날짜만 필요할 때만 `LocalDate` 사용)
-- **API 직렬화**: 모든 시각은 UTC 기준 ISO-8601 형식(`2026-11-30T01:20:00Z`)으로 직렬화·역직렬화합니다. 사용자 화면의 KST(`+09:00`) 표기 변환은 프론트엔드가 담당합니다.
+- **API 직렬화**: 모든 시각은 UTC 기준 ISO-8601 형식(`2026-11-30T01:20:00Z`)으로 직렬화하고 역직렬화합니다. 사용자 화면의 KST(`+09:00`) 표기 변환은 프론트엔드가 담당합니다.
 
 ## 6. 트랜잭션 경계 규칙
 
