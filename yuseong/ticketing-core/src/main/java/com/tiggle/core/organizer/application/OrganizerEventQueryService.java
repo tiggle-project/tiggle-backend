@@ -14,6 +14,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -78,39 +79,51 @@ public class OrganizerEventQueryService {
                 .map(schedule -> {
                     ScheduleSeatCounts counts =
                             seatCountsByScheduleId.getOrDefault(schedule.getId(), ScheduleSeatCounts.ZERO);
-                    return new OrganizerEventSummary.ScheduleSalesSummary(
-                            schedule.getId(),
-                            schedule.getPerformanceAt(),
-                            schedule.getSalesOpenAt(),
-                            schedule.getSalesCloseAt(),
-                            schedule.effectiveStatus(now),
-                            counts.total(),
-                            counts.held(),
-                            counts.sold());
+                    return OrganizerEventSummary.ScheduleSalesSummary.builder()
+                            .id(schedule.getId())
+                            .performanceAt(schedule.getPerformanceAt())
+                            .salesOpenAt(schedule.getSalesOpenAt())
+                            .salesCloseAt(schedule.getSalesCloseAt())
+                            .status(schedule.effectiveStatus(now))
+                            .totalSeatCount(counts.total())
+                            .heldSeatCount(counts.held())
+                            .soldSeatCount(counts.sold())
+                            .build();
                 })
                 .toList();
-        return new OrganizerEventSummary(
-                event.getId(),
-                event.getTitle(),
-                event.getVenue(),
-                event.getCategory(),
-                event.getCreatedAt(),
-                event.getUpdatedAt(),
-                scheduleSummaries);
+        return OrganizerEventSummary.builder()
+                .id(event.getId())
+                .title(event.getTitle())
+                .venue(event.getVenue())
+                .category(event.getCategory())
+                .createdAt(event.getCreatedAt())
+                .updatedAt(event.getUpdatedAt())
+                .schedules(scheduleSummaries)
+                .build();
     }
 
+    @Builder
     private record ScheduleSeatCounts(long total, long held, long sold) {
 
-        private static final ScheduleSeatCounts ZERO = new ScheduleSeatCounts(0L, 0L, 0L);
+        private static final ScheduleSeatCounts ZERO =
+                ScheduleSeatCounts.builder().total(0L).held(0L).sold(0L).build();
 
         private static ScheduleSeatCounts of(SeatStatus status, long count) {
             long held = status == SeatStatus.HELD ? count : 0L;
             long sold = status == SeatStatus.SOLD ? count : 0L;
-            return new ScheduleSeatCounts(count, held, sold);
+            return ScheduleSeatCounts.builder()
+                    .total(count)
+                    .held(held)
+                    .sold(sold)
+                    .build();
         }
 
         private ScheduleSeatCounts plus(ScheduleSeatCounts other) {
-            return new ScheduleSeatCounts(this.total + other.total, this.held + other.held, this.sold + other.sold);
+            return ScheduleSeatCounts.builder()
+                    .total(this.total + other.total)
+                    .held(this.held + other.held)
+                    .sold(this.sold + other.sold)
+                    .build();
         }
     }
 }

@@ -23,28 +23,31 @@ public class ProblemDetailFactory {
 
     public ProblemDetail create(ErrorCode errorCode, String detail, String instance, List<FieldErrorDetail> errors) {
         String resolvedDetail = (detail == null || detail.isBlank()) ? errorCode.getDefaultMessage() : detail;
-        return create(errorCode.getStatus(), errorCode.getCode(), resolvedDetail, instance, errors);
+        return create(ProblemDetailSpec.builder()
+                .status(errorCode.getStatus())
+                .code(errorCode.getCode())
+                .detail(resolvedDetail)
+                .instance(instance)
+                .errors(errors)
+                .build());
     }
 
-    public ProblemDetail create(HttpStatusCode status, String code, String detail, String instance) {
-        return create(status, code, detail, instance, null);
-    }
-
-    public ProblemDetail create(
-            HttpStatusCode status, String code, String detail, String instance, List<FieldErrorDetail> errors) {
+    public ProblemDetail create(ProblemDetailSpec spec) {
+        HttpStatusCode status = spec.status();
         HttpStatus resolvedHttpStatus = HttpStatus.resolve(status.value());
         String title = resolvedHttpStatus != null ? resolvedHttpStatus.getReasonPhrase() : status.toString();
+        String detail = spec.detail();
         String resolvedDetail = (detail == null || detail.isBlank()) ? title : detail;
         ProblemDetail problemDetail = ProblemDetail.forStatusAndDetail(status, resolvedDetail);
         problemDetail.setType(URI.create("about:blank"));
         problemDetail.setTitle(title);
-        if (instance != null && !instance.isBlank()) {
-            problemDetail.setInstance(URI.create(instance));
+        if (spec.instance() != null && !spec.instance().isBlank()) {
+            problemDetail.setInstance(URI.create(spec.instance()));
         }
-        problemDetail.setProperty("code", code);
+        problemDetail.setProperty("code", spec.code());
         problemDetail.setProperty("timestamp", Instant.now(clock));
-        if (errors != null && !errors.isEmpty()) {
-            problemDetail.setProperty("errors", errors);
+        if (!spec.errors().isEmpty()) {
+            problemDetail.setProperty("errors", spec.errors());
         }
         return problemDetail;
     }

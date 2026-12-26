@@ -34,8 +34,12 @@ public record ReplaceSeatLayoutRequest(
                 .map(item -> new ReplaceSeatLayoutCommand.SeatGradeInput(item.name(), item.price()))
                 .toList();
         List<ReplaceSeatLayoutCommand.SeatInput> seatInputs = seats.stream()
-                .map(item -> new ReplaceSeatLayoutCommand.SeatInput(
-                        item.section(), item.rowLabel(), item.seatNumber(), item.gradeName()))
+                .map(item -> ReplaceSeatLayoutCommand.SeatInput.builder()
+                        .section(item.section())
+                        .rowLabel(item.rowLabel())
+                        .seatNumber(item.seatNumber())
+                        .gradeName(item.gradeName())
+                        .build())
                 .toList();
         return new ReplaceSeatLayoutCommand(gradeInputs, seatInputs);
     }

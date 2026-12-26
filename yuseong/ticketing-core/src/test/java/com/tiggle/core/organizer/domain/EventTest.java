@@ -106,7 +106,15 @@ class EventTest {
                 .category(EventCategory.CONCERT)
                 .build();
 
-        event.update(10L, "수정 제목", "수정 설명", "수정 장소", EventCategory.FESTIVAL, false);
+        event.update(
+                10L,
+                EventUpdateSpec.builder()
+                        .title("수정 제목")
+                        .description("수정 설명")
+                        .venue("수정 장소")
+                        .category(EventCategory.FESTIVAL)
+                        .build(),
+                false);
 
         assertThat(event.getTitle()).isEqualTo("수정 제목");
         assertThat(event.getDescription()).isEqualTo("수정 설명");
@@ -124,7 +132,14 @@ class EventTest {
                 .category(EventCategory.CONCERT)
                 .build();
 
-        assertThatThrownBy(() -> event.update(10L, "수정 제목", "수정 설명", "수정 장소", EventCategory.FESTIVAL, true))
+        EventUpdateSpec updateSpec = EventUpdateSpec.builder()
+                .title("수정 제목")
+                .description("수정 설명")
+                .venue("수정 장소")
+                .category(EventCategory.FESTIVAL)
+                .build();
+
+        assertThatThrownBy(() -> event.update(10L, updateSpec, true))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.EVENT_NOT_MODIFIABLE);
@@ -140,7 +155,14 @@ class EventTest {
                 .category(EventCategory.CONCERT)
                 .build();
 
-        assertThatThrownBy(() -> event.update(99L, "수정 제목", "수정 설명", "수정 장소", EventCategory.FESTIVAL, true))
+        EventUpdateSpec updateSpec = EventUpdateSpec.builder()
+                .title("수정 제목")
+                .description("수정 설명")
+                .venue("수정 장소")
+                .category(EventCategory.FESTIVAL)
+                .build();
+
+        assertThatThrownBy(() -> event.update(99L, updateSpec, true))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.EVENT_FORBIDDEN);

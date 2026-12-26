@@ -7,6 +7,7 @@ import com.tiggle.core.organizer.domain.EventImageRepository;
 import com.tiggle.core.organizer.domain.EventRepository;
 import com.tiggle.core.organizer.domain.OrganizerErrorCode;
 import java.util.Objects;
+import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.hibernate.exception.ConstraintViolationException;
@@ -74,8 +75,14 @@ public class OrganizerEventImageService {
         String actualContentType = EventImage.validateContentType(metadata.contentType());
         Long actualFileSize = EventImage.validateFileSize(metadata.fileSize());
 
-        EventImage saved = saveEventImageInShortTransaction(
-                organizerId, event.getId(), validatedObjectKey, actualContentType, actualFileSize);
+        VerifiedImageUpload verifiedUpload = VerifiedImageUpload.builder()
+                .organizerId(organizerId)
+                .eventId(event.getId())
+                .objectKey(validatedObjectKey)
+                .contentType(actualContentType)
+                .fileSize(actualFileSize)
+                .build();
+        EventImage saved = saveEventImageInShortTransaction(verifiedUpload);
         String url = eventImageUrlResolver.resolve(saved.getObjectKey());
 
         log.info(
@@ -104,23 +111,22 @@ public class OrganizerEventImageService {
         }
     }
 
-    private EventImage saveEventImageInShortTransaction(
-            Long organizerId, Long eventId, String objectKey, String contentType, Long fileSize) {
+    private EventImage saveEventImageInShortTransaction(VerifiedImageUpload upload) {
         try {
             EventImage saved = transactionTemplate.execute(status -> {
                 // 행사당 5장 제한의 동시 등록 경합을 감지하기 위해 Event 버전을 강제 증가시키며 잠급니다.
                 Event lockedEvent = eventRepository
-                        .findByIdWithOptimisticForceIncrement(eventId)
+                        .findByIdWithOptimisticForceIncrement(upload.eventId())
                         .orElseThrow(() -> new BusinessException(OrganizerErrorCode.EVENT_NOT_FOUND));
-                lockedEvent.validateOwner(organizerId);
-                validateNotDuplicateKey(objectKey);
+                lockedEvent.validateOwner(upload.organizerId());
+                validateNotDuplicateKey(upload.objectKey());
 
-                long currentImageCount = eventImageRepository.countByEventId(eventId);
+                long currentImageCount = eventImageRepository.countByEventId(upload.eventId());
                 EventImage image = EventImage.builder()
-                        .eventId(eventId)
-                        .objectKey(objectKey)
-                        .contentType(contentType)
-                        .fileSize(fileSize)
+                        .eventId(upload.eventId())
+                        .objectKey(upload.objectKey())
+                        .contentType(upload.contentType())
+                        .fileSize(upload.fileSize())
                         .currentImageCount(currentImageCount)
                         .build();
                 return eventImageRepository.saveAndFlush(image);
@@ -157,4 +163,8 @@ public class OrganizerEventImageService {
         }
         return false;
     }
+
+    @Builder
+    private record VerifiedImageUpload(
+            Long organizerId, Long eventId, String objectKey, String contentType, Long fileSize) {}
 }

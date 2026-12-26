@@ -21,6 +21,10 @@ public record CreateScheduleRequest(
         Instant salesCloseAt) {
 
     public CreateScheduleCommand toCommand() {
-        return new CreateScheduleCommand(performanceAt, salesOpenAt, salesCloseAt);
+        return CreateScheduleCommand.builder()
+                .performanceAt(performanceAt)
+                .salesOpenAt(salesOpenAt)
+                .salesCloseAt(salesCloseAt)
+                .build();
     }
 }

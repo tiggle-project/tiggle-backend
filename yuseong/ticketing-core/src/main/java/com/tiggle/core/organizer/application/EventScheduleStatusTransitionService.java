@@ -12,6 +12,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.function.LongFunction;
 import java.util.function.LongPredicate;
+import lombok.Builder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
@@ -80,22 +81,30 @@ public class EventScheduleStatusTransitionService {
 
         Instant startedAt = clock.instant();
         // 오픈 대상이 폭주하더라도 마감 대상이 굶지 않도록 오픈 루프에는 전체 시간 예산의 절반만 할당합니다.
-        Instant openDeadline = startedAt.plus(maxExecutionDuration.dividedBy(2));
-        Instant totalDeadline = startedAt.plus(maxExecutionDuration);
+        TransitionBudget openBudget = TransitionBudget.builder()
+                .startedAt(startedAt)
+                .deadline(startedAt.plus(maxExecutionDuration.dividedBy(2)))
+                .build();
+        TransitionBudget totalBudget = TransitionBudget.builder()
+                .startedAt(startedAt)
+                .deadline(startedAt.plus(maxExecutionDuration))
+                .build();
         Pageable batchPage = PageRequest.of(0, batchSize);
 
-        PhaseTransitionCount openCounts = transitionPhaseInBatches(
-                ScheduleStatus.OPEN,
-                startedAt,
-                openDeadline,
-                lastId -> eventScheduleRepository.findIdsToOpen(ScheduleStatus.SCHEDULED, now, lastId, batchPage),
-                scheduleId -> openSchedule(scheduleId, now));
-        PhaseTransitionCount closeCounts = transitionPhaseInBatches(
-                ScheduleStatus.CLOSED,
-                startedAt,
-                totalDeadline,
-                lastId -> eventScheduleRepository.findIdsToClose(CLOSABLE_STATUSES, now, lastId, batchPage),
-                scheduleId -> closeSchedule(scheduleId, now));
+        PhaseTransitionCount openCounts = transitionPhaseInBatches(PhaseTransitionSpec.builder()
+                .targetStatus(ScheduleStatus.OPEN)
+                .budget(openBudget)
+                .batchIdFetcher(lastId ->
+                        eventScheduleRepository.findIdsToOpen(ScheduleStatus.SCHEDULED, now, lastId, batchPage))
+                .scheduleTransitionAction(scheduleId -> openSchedule(scheduleId, now))
+                .build());
+        PhaseTransitionCount closeCounts = transitionPhaseInBatches(PhaseTransitionSpec.builder()
+                .targetStatus(ScheduleStatus.CLOSED)
+                .budget(totalBudget)
+                .batchIdFetcher(
+                        lastId -> eventScheduleRepository.findIdsToClose(CLOSABLE_STATUSES, now, lastId, batchPage))
+                .scheduleTransitionAction(scheduleId -> closeSchedule(scheduleId, now))
+                .build());
 
         int openedCount = openCounts.transitionedCount();
         int closedCount = closeCounts.transitionedCount();
@@ -113,36 +122,41 @@ public class EventScheduleStatusTransitionService {
         return new ScheduleStatusTransitionResult(openedCount, closedCount, failedCount);
     }
 
-    private PhaseTransitionCount transitionPhaseInBatches(
-            ScheduleStatus targetStatus,
-            Instant startedAt,
-            Instant deadline,
-            LongFunction<List<Long>> batchIdFetcher,
-            LongPredicate scheduleTransitionAction) {
+    private PhaseTransitionCount transitionPhaseInBatches(PhaseTransitionSpec spec) {
         long lastId = 0L;
         int transitionedCount = 0;
         int failedCount = 0;
 
         while (true) {
-            if (isBudgetExceeded(deadline)) {
-                logBudgetExceeded(targetStatus, lastId, transitionedCount, failedCount, startedAt);
+            if (spec.budget().isExceeded(clock.instant())) {
+                logBudgetExceeded(
+                        spec.targetStatus(),
+                        spec.budget(),
+                        lastId,
+                        new PhaseTransitionCount(transitionedCount, failedCount));
                 break;
             }
 
-            List<Long> candidateIds = batchIdFetcher.apply(lastId);
+            List<Long> candidateIds = spec.batchIdFetcher().apply(lastId);
             if (candidateIds.isEmpty()) {
                 break;
             }
 
             boolean budgetExceededInBatch = false;
             for (Long scheduleId : candidateIds) {
-                if (isBudgetExceeded(deadline)) {
-                    logBudgetExceeded(targetStatus, lastId, transitionedCount, failedCount, startedAt);
+                if (spec.budget().isExceeded(clock.instant())) {
+                    logBudgetExceeded(
+                            spec.targetStatus(),
+                            spec.budget(),
+                            lastId,
+                            new PhaseTransitionCount(transitionedCount, failedCount));
                     budgetExceededInBatch = true;
                     break;
                 }
                 SingleTransitionOutcome outcome = executeInIndependentTransaction(
-                        scheduleId, targetStatus, status -> scheduleTransitionAction.test(scheduleId));
+                        scheduleId,
+                        spec.targetStatus(),
+                        status -> spec.scheduleTransitionAction().test(scheduleId));
                 if (outcome == SingleTransitionOutcome.TRANSITIONED) {
                     transitionedCount++;
                 } else if (outcome == SingleTransitionOutcome.FAILED) {
@@ -160,20 +174,16 @@ public class EventScheduleStatusTransitionService {
         return new PhaseTransitionCount(transitionedCount, failedCount);
     }
 
-    private boolean isBudgetExceeded(Instant deadline) {
-        return !clock.instant().isBefore(deadline);
-    }
-
     private void logBudgetExceeded(
-            ScheduleStatus targetStatus, long lastId, int processedCount, int failedCount, Instant startedAt) {
-        long elapsedMs = Duration.between(startedAt, clock.instant()).toMillis();
+            ScheduleStatus targetStatus, TransitionBudget budget, long lastId, PhaseTransitionCount count) {
+        long elapsedMs = budget.elapsedMs(clock.instant());
         log.warn(
                 "회차 상태 자동 전환의 실행 시간 예산을 초과해 남은 대상을 다음 주기로 이월합니다. "
                         + "targetStatus={}, lastId={}, processedCount={}, failedCount={}, elapsedMs={}",
                 targetStatus,
                 lastId,
-                processedCount,
-                failedCount,
+                count.transitionedCount(),
+                count.failedCount(),
                 elapsedMs);
     }
 
@@ -237,6 +247,25 @@ public class EventScheduleStatusTransitionService {
             return SingleTransitionOutcome.FAILED;
         }
     }
+
+    @Builder
+    private record TransitionBudget(Instant startedAt, Instant deadline) {
+
+        private boolean isExceeded(Instant now) {
+            return !now.isBefore(deadline);
+        }
+
+        private long elapsedMs(Instant now) {
+            return Duration.between(startedAt, now).toMillis();
+        }
+    }
+
+    @Builder
+    private record PhaseTransitionSpec(
+            ScheduleStatus targetStatus,
+            TransitionBudget budget,
+            LongFunction<List<Long>> batchIdFetcher,
+            LongPredicate scheduleTransitionAction) {}
 
     private record PhaseTransitionCount(int transitionedCount, int failedCount) {}
 

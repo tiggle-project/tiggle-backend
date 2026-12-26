@@ -27,6 +27,11 @@ public record UpdateEventRequest(
         EventCategory category) {
 
     public UpdateEventCommand toCommand() {
-        return new UpdateEventCommand(title, description, venue, category);
+        return UpdateEventCommand.builder()
+                .title(title)
+                .description(description)
+                .venue(venue)
+                .category(category)
+                .build();
     }
 }

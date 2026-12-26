@@ -124,15 +124,16 @@ public class EventQueryService {
     }
 
     private EventSummary toEventSummary(Event event, String thumbnailUrl, Instant earliestPerformanceAt) {
-        return new EventSummary(
-                event.getId(),
-                event.getTitle(),
-                event.getVenue(),
-                event.getCategory(),
-                event.getCreatedAt(),
-                event.getUpdatedAt(),
-                thumbnailUrl,
-                earliestPerformanceAt);
+        return EventSummary.builder()
+                .id(event.getId())
+                .title(event.getTitle())
+                .venue(event.getVenue())
+                .category(event.getCategory())
+                .createdAt(event.getCreatedAt())
+                .updatedAt(event.getUpdatedAt())
+                .thumbnailUrl(thumbnailUrl)
+                .earliestPerformanceAt(earliestPerformanceAt)
+                .build();
     }
 
     private EventDetail.ScheduleDetail toScheduleDetail(
@@ -148,29 +149,31 @@ public class EventQueryService {
                         grade.getPrice(),
                         seatCountByGradeId.getOrDefault(grade.getId(), 0L)))
                 .toList();
-        return new EventDetail.ScheduleDetail(
-                schedule.getId(),
-                schedule.getPerformanceAt(),
-                schedule.getSalesOpenAt(),
-                schedule.getSalesCloseAt(),
-                schedule.effectiveStatus(now),
-                totalSeatCount,
-                gradeDetails);
+        return EventDetail.ScheduleDetail.builder()
+                .id(schedule.getId())
+                .performanceAt(schedule.getPerformanceAt())
+                .salesOpenAt(schedule.getSalesOpenAt())
+                .salesCloseAt(schedule.getSalesCloseAt())
+                .status(schedule.effectiveStatus(now))
+                .totalSeatCount(totalSeatCount)
+                .grades(gradeDetails)
+                .build();
     }
 
     private EventDetail toEventDetail(
             Event event,
             List<EventDetail.EventImageDetail> imageDetails,
             List<EventDetail.ScheduleDetail> scheduleDetails) {
-        return new EventDetail(
-                event.getId(),
-                event.getTitle(),
-                event.getDescription(),
-                event.getVenue(),
-                event.getCategory(),
-                event.getCreatedAt(),
-                event.getUpdatedAt(),
-                imageDetails,
-                scheduleDetails);
+        return EventDetail.builder()
+                .id(event.getId())
+                .title(event.getTitle())
+                .description(event.getDescription())
+                .venue(event.getVenue())
+                .category(event.getCategory())
+                .createdAt(event.getCreatedAt())
+                .updatedAt(event.getUpdatedAt())
+                .images(imageDetails)
+                .schedules(scheduleDetails)
+                .build();
     }
 }

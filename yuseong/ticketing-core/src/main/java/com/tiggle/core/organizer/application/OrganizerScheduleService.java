@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -180,18 +181,29 @@ public class OrganizerScheduleService {
                 throw new BusinessException(
                         OrganizerErrorCode.INVALID_SEAT_INPUT, "정의되지 않은 좌석 등급을 참조했습니다: " + gradeName);
             }
-            SeatCoordinate coordinate = new SeatCoordinate(section, rowLabel, seatNumber);
+            SeatCoordinate coordinate = SeatCoordinate.builder()
+                    .section(section)
+                    .rowLabel(rowLabel)
+                    .seatNumber(seatNumber)
+                    .build();
             if (!seenCoordinates.add(coordinate)) {
                 throw new BusinessException(
                         OrganizerErrorCode.INVALID_SEAT_INPUT,
                         "중복된 좌석 좌표가 포함되어 있습니다: " + section + "-" + rowLabel + "-" + seatNumber);
             }
-            normalized.add(new NormalizedSeat(section, rowLabel, seatNumber, gradeName));
+            normalized.add(NormalizedSeat.builder()
+                    .section(section)
+                    .rowLabel(rowLabel)
+                    .seatNumber(seatNumber)
+                    .gradeName(gradeName)
+                    .build());
         }
         return normalized;
     }
 
+    @Builder
     private record SeatCoordinate(String section, String rowLabel, String seatNumber) {}
 
+    @Builder
     private record NormalizedSeat(String section, String rowLabel, String seatNumber, String gradeName) {}
 }

@@ -52,8 +52,12 @@ class MemberServiceSocialLoginTest {
         when(memberRepository.findActiveByProviderAndProviderId(SocialProvider.GOOGLE, "google-1"))
                 .thenReturn(Optional.of(existing));
 
-        Member result =
-                memberService.findOrRegisterSocialMember(SocialProvider.GOOGLE, "google-1", "new@example.com", "변경된이름");
+        Member result = memberService.findOrRegisterSocialMember(SocialMemberProfile.builder()
+                .provider(SocialProvider.GOOGLE)
+                .providerId("google-1")
+                .email("new@example.com")
+                .name("변경된이름")
+                .build());
 
         assertThat(result).isSameAs(existing);
         assertThat(result.getEmail()).isEqualTo("old@example.com");
@@ -68,8 +72,12 @@ class MemberServiceSocialLoginTest {
                 .thenReturn(Optional.empty());
         when(memberRepository.saveAndFlush(any(Member.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Member result = memberService.findOrRegisterSocialMember(
-                SocialProvider.GOOGLE, "google-2", "buyer@example.com", "신규회원");
+        Member result = memberService.findOrRegisterSocialMember(SocialMemberProfile.builder()
+                .provider(SocialProvider.GOOGLE)
+                .providerId("google-2")
+                .email("buyer@example.com")
+                .name("신규회원")
+                .build());
 
         assertThat(result.getProvider()).isEqualTo(SocialProvider.GOOGLE);
         assertThat(result.getProviderId()).isEqualTo("google-2");
@@ -94,8 +102,12 @@ class MemberServiceSocialLoginTest {
         when(memberRepository.saveAndFlush(any(Member.class)))
                 .thenThrow(new DataIntegrityViolationException("duplicate key value violates unique constraint"));
 
-        Member result = memberService.findOrRegisterSocialMember(
-                SocialProvider.GOOGLE, "google-race", "race@example.com", "동시가입회원");
+        Member result = memberService.findOrRegisterSocialMember(SocialMemberProfile.builder()
+                .provider(SocialProvider.GOOGLE)
+                .providerId("google-race")
+                .email("race@example.com")
+                .name("동시가입회원")
+                .build());
 
         assertThat(result).isSameAs(concurrentlyCreated);
     }
@@ -108,8 +120,14 @@ class MemberServiceSocialLoginTest {
                 .thenReturn(Optional.empty());
         when(memberRepository.saveAndFlush(any(Member.class))).thenThrow(dbError);
 
-        assertThatThrownBy(() -> memberService.findOrRegisterSocialMember(
-                        SocialProvider.GOOGLE, "google-error", "err@example.com", "오류회원"))
+        SocialMemberProfile profile = SocialMemberProfile.builder()
+                .provider(SocialProvider.GOOGLE)
+                .providerId("google-error")
+                .email("err@example.com")
+                .name("오류회원")
+                .build();
+
+        assertThatThrownBy(() -> memberService.findOrRegisterSocialMember(profile))
                 .isSameAs(dbError);
     }
 }

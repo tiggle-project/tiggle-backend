@@ -5,8 +5,10 @@ import com.tiggle.core.organizer.domain.EventCategory;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.Objects;
+import lombok.Builder;
 
 /** 행사 등록 및 수정 응답 본문을 표현하는 DTO입니다. */
+@Builder
 @Schema(description = "행사 등록 및 수정 응답")
 public record EventResponse(
         @Schema(description = "행사 식별자", example = "1") Long id,
@@ -33,14 +35,15 @@ public record EventResponse(
 
     public static EventResponse from(Event event) {
         Objects.requireNonNull(event, "event must not be null");
-        return new EventResponse(
-                event.getId(),
-                event.getOrganizerId(),
-                event.getTitle(),
-                event.getDescription(),
-                event.getVenue(),
-                event.getCategory(),
-                event.getCreatedAt(),
-                event.getUpdatedAt());
+        return EventResponse.builder()
+                .id(event.getId())
+                .organizerId(event.getOrganizerId())
+                .title(event.getTitle())
+                .description(event.getDescription())
+                .venue(event.getVenue())
+                .category(event.getCategory())
+                .createdAt(event.getCreatedAt())
+                .updatedAt(event.getUpdatedAt())
+                .build();
     }
 }

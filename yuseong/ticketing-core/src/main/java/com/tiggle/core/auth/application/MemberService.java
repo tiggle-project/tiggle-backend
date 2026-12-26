@@ -6,7 +6,6 @@ import com.tiggle.core.auth.domain.AuthenticatedMember;
 import com.tiggle.core.auth.domain.Member;
 import com.tiggle.core.auth.domain.MemberRepository;
 import com.tiggle.core.auth.domain.MemberStatus;
-import com.tiggle.core.auth.domain.SocialProvider;
 import com.tiggle.core.common.error.BusinessException;
 import java.time.Clock;
 import java.util.Objects;
@@ -50,10 +49,11 @@ public class MemberService {
                 .orElseThrow(() -> new BusinessException(AuthErrorCode.MEMBER_NOT_FOUND));
     }
 
-    public Member findOrRegisterSocialMember(SocialProvider provider, String providerId, String email, String name) {
+    public Member findOrRegisterSocialMember(SocialMemberProfile profile) {
+        Objects.requireNonNull(profile, "profile must not be null");
         return memberRepository
-                .findActiveByProviderAndProviderId(provider, providerId)
-                .orElseGet(() -> registerSocialMember(provider, providerId, email, name));
+                .findActiveByProviderAndProviderId(profile.provider(), profile.providerId())
+                .orElseGet(() -> registerSocialMember(profile));
     }
 
     @Transactional
@@ -98,22 +98,25 @@ public class MemberService {
         }
     }
 
-    private Member registerSocialMember(SocialProvider provider, String providerId, String email, String name) {
+    private Member registerSocialMember(SocialMemberProfile profile) {
         try {
             Member savedMember = requiresNewTransactionTemplate.execute(status -> {
                 Member newMember = Member.builder()
-                        .provider(provider)
-                        .providerId(providerId)
-                        .email(email)
-                        .name(name)
+                        .provider(profile.provider())
+                        .providerId(profile.providerId())
+                        .email(profile.email())
+                        .name(profile.name())
                         .build();
                 return memberRepository.saveAndFlush(newMember);
             });
             return Objects.requireNonNull(savedMember, "저장된 회원 객체는 null일 수 없습니다.");
         } catch (DataIntegrityViolationException exception) {
-            log.warn("동시에 들어온 소셜 최초 가입 요청이 충돌하여 기존 활성 회원을 다시 조회합니다. provider={}, providerId={}", provider, providerId);
+            log.warn(
+                    "동시에 들어온 소셜 최초 가입 요청이 충돌하여 기존 활성 회원을 다시 조회합니다. provider={}, providerId={}",
+                    profile.provider(),
+                    profile.providerId());
             return memberRepository
-                    .findActiveByProviderAndProviderId(provider, providerId)
+                    .findActiveByProviderAndProviderId(profile.provider(), profile.providerId())
                     .orElseThrow(() -> exception);
         }
     }

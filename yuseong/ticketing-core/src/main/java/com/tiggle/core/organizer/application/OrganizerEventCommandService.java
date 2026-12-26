@@ -4,6 +4,7 @@ import com.tiggle.core.common.error.BusinessException;
 import com.tiggle.core.organizer.domain.Event;
 import com.tiggle.core.organizer.domain.EventRepository;
 import com.tiggle.core.organizer.domain.EventScheduleRepository;
+import com.tiggle.core.organizer.domain.EventUpdateSpec;
 import com.tiggle.core.organizer.domain.OrganizerErrorCode;
 import com.tiggle.core.organizer.domain.ScheduleStatus;
 import java.time.Clock;
@@ -68,13 +69,13 @@ public class OrganizerEventCommandService {
 
         boolean hasNonModifiableSchedule =
                 eventScheduleRepository.existsNonModifiableSchedule(eventId, NON_MODIFIABLE_STATUSES, clock.instant());
-        event.update(
-                organizerId,
-                command.title() != null ? command.title() : event.getTitle(),
-                command.description() != null ? command.description() : event.getDescription(),
-                command.venue() != null ? command.venue() : event.getVenue(),
-                command.category() != null ? command.category() : event.getCategory(),
-                hasNonModifiableSchedule);
+        EventUpdateSpec updateSpec = EventUpdateSpec.builder()
+                .title(command.title() != null ? command.title() : event.getTitle())
+                .description(command.description() != null ? command.description() : event.getDescription())
+                .venue(command.venue() != null ? command.venue() : event.getVenue())
+                .category(command.category() != null ? command.category() : event.getCategory())
+                .build();
+        event.update(organizerId, updateSpec, hasNonModifiableSchedule);
 
         log.info("행사를 수정했습니다. eventId={}, organizerId={}", event.getId(), organizerId);
         return event;

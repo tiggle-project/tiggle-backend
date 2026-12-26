@@ -13,6 +13,7 @@ import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import lombok.Builder;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -177,6 +178,7 @@ public class RedisOAuth2AuthorizationRequestRepository
         }
     }
 
+    @Builder
     private record StoredOAuth2AuthorizationRequest(
             String authorizationUri,
             String clientId,
@@ -188,15 +190,16 @@ public class RedisOAuth2AuthorizationRequestRepository
             Map<String, Object> attributes) {
 
         private static StoredOAuth2AuthorizationRequest from(OAuth2AuthorizationRequest request) {
-            return new StoredOAuth2AuthorizationRequest(
-                    request.getAuthorizationUri(),
-                    request.getClientId(),
-                    request.getRedirectUri(),
-                    new LinkedHashSet<>(request.getScopes()),
-                    request.getState(),
-                    new LinkedHashMap<>(request.getAdditionalParameters()),
-                    request.getAuthorizationRequestUri(),
-                    new LinkedHashMap<>(request.getAttributes()));
+            return StoredOAuth2AuthorizationRequest.builder()
+                    .authorizationUri(request.getAuthorizationUri())
+                    .clientId(request.getClientId())
+                    .redirectUri(request.getRedirectUri())
+                    .scopes(new LinkedHashSet<>(request.getScopes()))
+                    .state(request.getState())
+                    .additionalParameters(new LinkedHashMap<>(request.getAdditionalParameters()))
+                    .authorizationRequestUri(request.getAuthorizationRequestUri())
+                    .attributes(new LinkedHashMap<>(request.getAttributes()))
+                    .build();
         }
 
         private OAuth2AuthorizationRequest toAuthorizationRequest() {

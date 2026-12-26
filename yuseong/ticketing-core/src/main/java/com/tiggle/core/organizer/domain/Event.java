@@ -66,21 +66,16 @@ public class Event extends BaseTimeEntity {
         }
     }
 
-    public void update(
-            Long requesterId,
-            String title,
-            String description,
-            String venue,
-            EventCategory category,
-            boolean hasOpenedOrClosedSchedule) {
+    public void update(Long requesterId, EventUpdateSpec spec, boolean hasOpenedOrClosedSchedule) {
+        Objects.requireNonNull(spec, "spec must not be null");
         validateOwner(requesterId);
         if (hasOpenedOrClosedSchedule) {
             throw new BusinessException(OrganizerErrorCode.EVENT_NOT_MODIFIABLE);
         }
-        this.title = validateText(title, MAX_TITLE_LENGTH, "행사 제목");
-        this.description = validateDescription(description);
-        this.venue = validateText(venue, MAX_VENUE_LENGTH, "행사 장소");
-        this.category = validateCategory(category);
+        this.title = validateText(spec.title(), MAX_TITLE_LENGTH, "행사 제목");
+        this.description = validateDescription(spec.description());
+        this.venue = validateText(spec.venue(), MAX_VENUE_LENGTH, "행사 장소");
+        this.category = validateCategory(spec.category());
     }
 
     private String validateText(String value, int maxLength, String fieldName) {

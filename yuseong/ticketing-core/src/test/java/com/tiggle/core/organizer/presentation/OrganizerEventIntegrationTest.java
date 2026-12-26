@@ -20,6 +20,7 @@ import com.tiggle.core.organizer.domain.EventImageRepository;
 import com.tiggle.core.organizer.domain.EventRepository;
 import com.tiggle.core.organizer.domain.EventSchedule;
 import com.tiggle.core.organizer.domain.EventScheduleRepository;
+import com.tiggle.core.organizer.domain.EventUpdateSpec;
 import com.tiggle.core.organizer.domain.ScheduleStatus;
 import com.tiggle.core.organizer.domain.SeatGradeRepository;
 import com.tiggle.core.organizer.domain.SeatRepository;
@@ -357,10 +358,12 @@ class OrganizerEventIntegrationTest {
 
                     staleEvent.update(
                             organizer.getId(),
-                            "지연 수정",
-                            staleEvent.getDescription(),
-                            staleEvent.getVenue(),
-                            staleEvent.getCategory(),
+                            EventUpdateSpec.builder()
+                                    .title("지연 수정")
+                                    .description(staleEvent.getDescription())
+                                    .venue(staleEvent.getVenue())
+                                    .category(staleEvent.getCategory())
+                                    .build(),
                             false);
                 }))
                 .isInstanceOf(ObjectOptimisticLockingFailureException.class);

@@ -4,8 +4,10 @@ import com.tiggle.core.organizer.domain.ScheduleStatus;
 import com.tiggle.core.organizer.domain.SeatStatus;
 import java.time.Instant;
 import java.util.List;
+import lombok.Builder;
 
 /** 회차 좌석 조회용 읽기 모델입니다. */
+@Builder
 public record ScheduleSeats(
         Long scheduleId,
         Long eventId,
@@ -22,9 +24,11 @@ public record ScheduleSeats(
     }
 
     /** 회차 내 좌석 등급별 가격과 잔여석 요약 정보입니다. */
+    @Builder
     public record SeatGradeSummary(Long id, String name, Integer price, long totalSeatCount, long availableSeatCount) {}
 
     /** 회차 내 개별 좌석의 좌표와 등급 참조 및 상태 정보입니다. */
+    @Builder
     public record SeatSummary(
             Long id, Long seatGradeId, String section, String rowLabel, String seatNumber, SeatStatus status) {}
 }

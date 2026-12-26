@@ -53,21 +53,23 @@ public class ScheduleSeatQueryService {
         }
 
         List<ScheduleSeats.SeatGradeSummary> gradeSummaries = seatGrades.stream()
-                .map(grade -> new ScheduleSeats.SeatGradeSummary(
-                        grade.getId(),
-                        grade.getName(),
-                        grade.getPrice(),
-                        totalSeatCountByGradeId.getOrDefault(grade.getId(), 0L),
-                        availableSeatCountByGradeId.getOrDefault(grade.getId(), 0L)))
+                .map(grade -> ScheduleSeats.SeatGradeSummary.builder()
+                        .id(grade.getId())
+                        .name(grade.getName())
+                        .price(grade.getPrice())
+                        .totalSeatCount(totalSeatCountByGradeId.getOrDefault(grade.getId(), 0L))
+                        .availableSeatCount(availableSeatCountByGradeId.getOrDefault(grade.getId(), 0L))
+                        .build())
                 .toList();
         List<ScheduleSeats.SeatSummary> seatSummaries = seats.stream()
-                .map(seat -> new ScheduleSeats.SeatSummary(
-                        seat.getId(),
-                        seat.getSeatGradeId(),
-                        seat.getSection(),
-                        seat.getRowLabel(),
-                        seat.getSeatNumber(),
-                        seat.getStatus()))
+                .map(seat -> ScheduleSeats.SeatSummary.builder()
+                        .id(seat.getId())
+                        .seatGradeId(seat.getSeatGradeId())
+                        .section(seat.getSection())
+                        .rowLabel(seat.getRowLabel())
+                        .seatNumber(seat.getSeatNumber())
+                        .status(seat.getStatus())
+                        .build())
                 .toList();
 
         return toScheduleSeats(schedule, effectiveStatus, gradeSummaries, seatSummaries);
@@ -78,14 +80,15 @@ public class ScheduleSeatQueryService {
             ScheduleStatus effectiveStatus,
             List<ScheduleSeats.SeatGradeSummary> gradeSummaries,
             List<ScheduleSeats.SeatSummary> seatSummaries) {
-        return new ScheduleSeats(
-                schedule.getId(),
-                schedule.getEventId(),
-                schedule.getPerformanceAt(),
-                schedule.getSalesOpenAt(),
-                schedule.getSalesCloseAt(),
-                effectiveStatus,
-                gradeSummaries,
-                seatSummaries);
+        return ScheduleSeats.builder()
+                .scheduleId(schedule.getId())
+                .eventId(schedule.getEventId())
+                .performanceAt(schedule.getPerformanceAt())
+                .salesOpenAt(schedule.getSalesOpenAt())
+                .salesCloseAt(schedule.getSalesCloseAt())
+                .status(effectiveStatus)
+                .grades(gradeSummaries)
+                .seats(seatSummaries)
+                .build();
     }
 }
