@@ -12,6 +12,9 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
     /** 단일 회차의 좌석 배치 구성을 확인하기 위해 배정된 좌석 목록을 식별자 오름차순으로 조회합니다. */
     List<Seat> findByScheduleIdOrderByIdAsc(Long scheduleId);
 
+    /** 회차 좌석 조회 시 기존 복합 유니크 인덱스 순서를 그대로 활용하기 위해 구역과 열과 좌석 번호 오름차순으로 좌석을 조회합니다. */
+    List<Seat> findByScheduleIdOrderBySectionAscRowLabelAscSeatNumberAsc(Long scheduleId);
+
     /** 좌석 배치 일괄 교체 시 외래 키 제약을 지키기 위해 등급 삭제보다 먼저 기존 좌석을 일괄 삭제합니다. */
     @Modifying(flushAutomatically = true, clearAutomatically = false)
     @Query("DELETE FROM Seat s WHERE s.scheduleId = :scheduleId")
