@@ -1,0 +1,118 @@
+package com.tiggle.core.organizer.application;
+
+import com.tiggle.core.common.error.BusinessException;
+import com.tiggle.core.organizer.api.HeldSeatSnapshot;
+import com.tiggle.core.organizer.api.ScheduleSeatReservationPort;
+import com.tiggle.core.organizer.domain.EventSchedule;
+import com.tiggle.core.organizer.domain.EventScheduleRepository;
+import com.tiggle.core.organizer.domain.OrganizerErrorCode;
+import com.tiggle.core.organizer.domain.Seat;
+import com.tiggle.core.organizer.domain.SeatGrade;
+import com.tiggle.core.organizer.domain.SeatGradeRepository;
+import com.tiggle.core.organizer.domain.SeatRepository;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 예약 도메인에 좌석 선점과 해제 기능을 제공하는 공개 창구 구현 서비스입니다. */
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class ScheduleSeatReservationService implements ScheduleSeatReservationPort {
+
+    private final EventScheduleRepository eventScheduleRepository;
+    private final SeatRepository seatRepository;
+    private final SeatGradeRepository seatGradeRepository;
+
+    @Override
+    @Transactional
+    public List<HeldSeatSnapshot> holdSeats(Long scheduleId, List<Long> seatIds, Instant now) {
+        validateScheduleId(scheduleId);
+        validateSeatIds(seatIds);
+        Objects.requireNonNull(now, "now must not be null");
+
+        EventSchedule schedule = eventScheduleRepository
+                .findById(scheduleId)
+                .orElseThrow(() -> new BusinessException(OrganizerErrorCode.SCHEDULE_NOT_FOUND));
+        if (!schedule.isBookableAt(now)) {
+            throw new BusinessException(OrganizerErrorCode.SCHEDULE_NOT_BOOKABLE);
+        }
+
+        List<Seat> seats = loadValidatedSeats(scheduleId, seatIds);
+        for (Seat seat : seats) {
+            seat.hold();
+        }
+
+        Set<Long> gradeIds = seats.stream().map(Seat::getSeatGradeId).collect(Collectors.toSet());
+        Map<Long, SeatGrade> gradeById = seatGradeRepository.findAllById(gradeIds).stream()
+                .collect(Collectors.toMap(SeatGrade::getId, Function.identity()));
+
+        return seats.stream().map(seat -> toHeldSeatSnapshot(seat, gradeById)).toList();
+    }
+
+    @Override
+    @Transactional
+    public void releaseSeats(Long scheduleId, List<Long> seatIds) {
+        validateScheduleId(scheduleId);
+        validateSeatIds(seatIds);
+
+        List<Seat> seats = loadValidatedSeats(scheduleId, seatIds);
+        for (Seat seat : seats) {
+            seat.release();
+        }
+    }
+
+    private void validateScheduleId(Long scheduleId) {
+        if (scheduleId == null) {
+            throw new BusinessException(OrganizerErrorCode.INVALID_SEAT_SELECTION, "회차 식별자는 필수입니다.");
+        }
+    }
+
+    private void validateSeatIds(List<Long> seatIds) {
+        if (seatIds == null || seatIds.isEmpty()) {
+            throw new BusinessException(OrganizerErrorCode.INVALID_SEAT_SELECTION, "좌석은 최소 1석 이상 선택해야 합니다.");
+        }
+        Set<Long> seen = new HashSet<>(seatIds.size());
+        for (Long seatId : seatIds) {
+            if (seatId == null) {
+                throw new BusinessException(OrganizerErrorCode.INVALID_SEAT_SELECTION, "좌석 식별자는 비어 있을 수 없습니다.");
+            }
+            if (!seen.add(seatId)) {
+                throw new BusinessException(OrganizerErrorCode.INVALID_SEAT_SELECTION, "중복된 좌석은 함께 요청할 수 없습니다.");
+            }
+        }
+    }
+
+    private List<Seat> loadValidatedSeats(Long scheduleId, List<Long> seatIds) {
+        List<Seat> seats =
+                seatRepository.findByScheduleIdAndIdInOrderBySectionAscRowLabelAscSeatNumberAsc(scheduleId, seatIds);
+        if (seats.size() != seatIds.size()) {
+            throw new BusinessException(
+                    OrganizerErrorCode.INVALID_SEAT_SELECTION, "해당 회차에 속하지 않거나 존재하지 않는 좌석이 포함되어 있습니다.");
+        }
+        return seats;
+    }
+
+    private HeldSeatSnapshot toHeldSeatSnapshot(Seat seat, Map<Long, SeatGrade> gradeById) {
+        SeatGrade grade = gradeById.get(seat.getSeatGradeId());
+        if (grade == null) {
+            throw new IllegalStateException("좌석 등급을 찾을 수 없습니다. seatGradeId=" + seat.getSeatGradeId());
+        }
+        return HeldSeatSnapshot.builder()
+                .seatId(seat.getId())
+                .section(seat.getSection())
+                .rowLabel(seat.getRowLabel())
+                .seatNumber(seat.getSeatNumber())
+                .seatGradeName(grade.getName())
+                .price(grade.getPrice())
+                .build();
+    }
+}

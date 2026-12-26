@@ -59,6 +59,22 @@ public class Seat extends BaseTimeEntity {
         this.status = SeatStatus.AVAILABLE;
     }
 
+    /** 선점 가능한 좌석만 점유하도록 AVAILABLE 상태인지 확인하고 HELD로 전환합니다. */
+    public void hold() {
+        if (this.status != SeatStatus.AVAILABLE) {
+            throw new BusinessException(OrganizerErrorCode.SEAT_NOT_AVAILABLE);
+        }
+        this.status = SeatStatus.HELD;
+    }
+
+    /** 선점된 좌석만 해제되도록 HELD 상태인지 확인하고 AVAILABLE로 복귀합니다. */
+    public void release() {
+        if (this.status != SeatStatus.HELD) {
+            throw new BusinessException(OrganizerErrorCode.INVALID_SEAT_STATUS_TRANSITION);
+        }
+        this.status = SeatStatus.AVAILABLE;
+    }
+
     public static String normalizeSection(String value) {
         return validateCoordinate(value, MAX_SECTION_LENGTH, "구역");
     }
