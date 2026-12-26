@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -14,6 +15,7 @@ import com.tiggle.core.organizer.domain.OrganizerErrorCode;
 import com.tiggle.core.reservation.domain.Reservation;
 import com.tiggle.core.reservation.domain.ReservationErrorCode;
 import com.tiggle.core.reservation.domain.ReservationRepository;
+import com.tiggle.core.reservation.domain.ReservationSeatSnapshot;
 import com.tiggle.core.reservation.domain.ReservationStatus;
 import java.time.Clock;
 import java.time.Duration;
@@ -21,6 +23,7 @@ import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.Arrays;
 import java.util.List;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -205,6 +208,210 @@ class ReservationCommandServiceTest {
                 .isEqualTo(OrganizerErrorCode.SEAT_NOT_AVAILABLE);
 
         verifyNoInteractions(reservationRepository);
+    }
+
+    @Test
+    @DisplayName("본인의 PENDING 예약을 취소하면 CANCELED로 전이하고 좌석 해제 포트를 호출한 뒤 상세 정보를 반환한다")
+    void cancelsOwnPendingReservationAndReleasesSeats() {
+        Reservation reservation =
+                createReservation(100L, 1L, 10L, FIXED_NOW.minusSeconds(60), FIXED_NOW.plusSeconds(240));
+        given(reservationRepository.findWithSeatsById(100L)).willReturn(Optional.of(reservation));
+
+        CancelReservationCommand command = CancelReservationCommand.builder()
+                .memberId(1L)
+                .reservationId(100L)
+                .build();
+
+        ReservationDetail detail = reservationCommandService.cancelReservation(command);
+
+        verify(scheduleSeatReservationPort).releaseSeats(10L, List.of(1001L, 1002L));
+        assertThat(detail.id()).isEqualTo(100L);
+        assertThat(detail.scheduleId()).isEqualTo(10L);
+        assertThat(detail.status()).isEqualTo(ReservationStatus.CANCELED);
+        assertThat(detail.canceledAt()).isEqualTo(FIXED_NOW);
+        assertThat(detail.confirmedAt()).isNull();
+        assertThat(detail.expiredAt()).isNull();
+        assertThat(detail.seats()).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("결제 마감 시각이 지난 PENDING 예약도 수동 취소해 좌석을 해제할 수 있다")
+    void cancelsExpiredPendingReservationAndReleasesSeats() {
+        Reservation reservation =
+                createReservation(101L, 1L, 10L, FIXED_NOW.minusSeconds(600), FIXED_NOW.minusSeconds(300));
+        given(reservationRepository.findWithSeatsById(101L)).willReturn(Optional.of(reservation));
+
+        CancelReservationCommand command = CancelReservationCommand.builder()
+                .memberId(1L)
+                .reservationId(101L)
+                .build();
+
+        ReservationDetail detail = reservationCommandService.cancelReservation(command);
+
+        verify(scheduleSeatReservationPort).releaseSeats(10L, List.of(1001L, 1002L));
+        assertThat(detail.status()).isEqualTo(ReservationStatus.CANCELED);
+        assertThat(detail.canceledAt()).isEqualTo(FIXED_NOW);
+    }
+
+    @Test
+    @DisplayName("취소 요청의 회원 또는 예약 식별자가 비어 있으면 저장소와 포트를 호출하지 않고 RSV_INVALID_INPUT을 던진다")
+    void rejectsNullMemberOrReservationIdOnCancel() {
+        CancelReservationCommand nullMember = CancelReservationCommand.builder()
+                .memberId(null)
+                .reservationId(100L)
+                .build();
+        CancelReservationCommand nullReservation = CancelReservationCommand.builder()
+                .memberId(1L)
+                .reservationId(null)
+                .build();
+
+        assertThatThrownBy(() -> reservationCommandService.cancelReservation(nullMember))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(ReservationErrorCode.INVALID_INPUT);
+
+        assertThatThrownBy(() -> reservationCommandService.cancelReservation(nullReservation))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(ReservationErrorCode.INVALID_INPUT);
+
+        verifyNoInteractions(reservationRepository, scheduleSeatReservationPort);
+    }
+
+    @Test
+    @DisplayName("존재하지 않는 예약을 취소하려 하면 좌석 해제 포트를 호출하지 않고 RSV_NOT_FOUND를 던진다")
+    void throwsNotFoundWhenCancelingMissingReservation() {
+        given(reservationRepository.findWithSeatsById(999L)).willReturn(Optional.empty());
+
+        CancelReservationCommand command = CancelReservationCommand.builder()
+                .memberId(1L)
+                .reservationId(999L)
+                .build();
+
+        assertThatThrownBy(() -> reservationCommandService.cancelReservation(command))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(ReservationErrorCode.RESERVATION_NOT_FOUND);
+
+        verifyNoInteractions(scheduleSeatReservationPort);
+    }
+
+    @Test
+    @DisplayName("타인의 예약은 PENDING이나 CONFIRMED 상태와 무관하게 상태 검증보다 소유자 검증(RSV_ACCESS_DENIED)을 먼저 적용한다")
+    void prioritizesOwnershipCheckOverStatusCheckWhenCancelingOtherMembersReservation() {
+        Reservation pendingReservation =
+                createReservation(100L, 1L, 10L, FIXED_NOW.minusSeconds(60), FIXED_NOW.plusSeconds(240));
+        Reservation confirmedReservation =
+                createReservation(101L, 1L, 10L, FIXED_NOW.minusSeconds(60), FIXED_NOW.plusSeconds(240));
+        confirmedReservation.confirm(FIXED_NOW.minusSeconds(30));
+
+        given(reservationRepository.findWithSeatsById(100L)).willReturn(Optional.of(pendingReservation));
+        given(reservationRepository.findWithSeatsById(101L)).willReturn(Optional.of(confirmedReservation));
+
+        CancelReservationCommand pendingCommand = CancelReservationCommand.builder()
+                .memberId(2L)
+                .reservationId(100L)
+                .build();
+        CancelReservationCommand confirmedCommand = CancelReservationCommand.builder()
+                .memberId(2L)
+                .reservationId(101L)
+                .build();
+
+        assertThatThrownBy(() -> reservationCommandService.cancelReservation(pendingCommand))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(ReservationErrorCode.ACCESS_DENIED);
+
+        assertThatThrownBy(() -> reservationCommandService.cancelReservation(confirmedCommand))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(ReservationErrorCode.ACCESS_DENIED);
+
+        verifyNoInteractions(scheduleSeatReservationPort);
+    }
+
+    @Test
+    @DisplayName("CANCELED, EXPIRED, CONFIRMED 상태의 예약을 취소하려 하면 좌석 해제 포트를 호출하지 않고 RSV_CANCEL_NOT_ALLOWED를 던진다")
+    void rejectsCancelWhenReservationIsNotPending() {
+        Reservation canceled = createReservation(201L, 1L, 10L, FIXED_NOW.minusSeconds(60), FIXED_NOW.plusSeconds(240));
+        canceled.cancel(FIXED_NOW.minusSeconds(10));
+
+        Reservation expired =
+                createReservation(202L, 1L, 10L, FIXED_NOW.minusSeconds(600), FIXED_NOW.minusSeconds(300));
+        expired.expire(FIXED_NOW.minusSeconds(300));
+
+        Reservation confirmed =
+                createReservation(203L, 1L, 10L, FIXED_NOW.minusSeconds(60), FIXED_NOW.plusSeconds(240));
+        confirmed.confirm(FIXED_NOW.minusSeconds(30));
+
+        given(reservationRepository.findWithSeatsById(201L)).willReturn(Optional.of(canceled));
+        given(reservationRepository.findWithSeatsById(202L)).willReturn(Optional.of(expired));
+        given(reservationRepository.findWithSeatsById(203L)).willReturn(Optional.of(confirmed));
+
+        for (Long reservationId : List.of(201L, 202L, 203L)) {
+            CancelReservationCommand command = CancelReservationCommand.builder()
+                    .memberId(1L)
+                    .reservationId(reservationId)
+                    .build();
+            assertThatThrownBy(() -> reservationCommandService.cancelReservation(command))
+                    .isInstanceOf(BusinessException.class)
+                    .extracting("errorCode")
+                    .isEqualTo(ReservationErrorCode.CANCEL_NOT_ALLOWED);
+        }
+
+        verifyNoInteractions(scheduleSeatReservationPort);
+    }
+
+    @Test
+    @DisplayName("좌석 해제 포트에서 상태 전이 예외가 발생하면 그대로 전파한다")
+    void propagatesSeatReleaseExceptionOnCancel() {
+        Reservation reservation =
+                createReservation(300L, 1L, 10L, FIXED_NOW.minusSeconds(60), FIXED_NOW.plusSeconds(240));
+        given(reservationRepository.findWithSeatsById(300L)).willReturn(Optional.of(reservation));
+        willThrow(new BusinessException(OrganizerErrorCode.INVALID_SEAT_STATUS_TRANSITION))
+                .given(scheduleSeatReservationPort)
+                .releaseSeats(10L, List.of(1001L, 1002L));
+
+        CancelReservationCommand command = CancelReservationCommand.builder()
+                .memberId(1L)
+                .reservationId(300L)
+                .build();
+
+        assertThatThrownBy(() -> reservationCommandService.cancelReservation(command))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(OrganizerErrorCode.INVALID_SEAT_STATUS_TRANSITION);
+    }
+
+    private static Reservation createReservation(
+            Long reservationId, Long memberId, Long scheduleId, Instant createdAt, Instant expiresAt) {
+        Reservation reservation = Reservation.builder()
+                .memberId(memberId)
+                .scheduleId(scheduleId)
+                .seatSnapshots(List.of(
+                        ReservationSeatSnapshot.builder()
+                                .seatId(1001L)
+                                .section("A")
+                                .rowLabel("1")
+                                .seatNumber("1")
+                                .seatGradeName("VIP")
+                                .price(150000)
+                                .build(),
+                        ReservationSeatSnapshot.builder()
+                                .seatId(1002L)
+                                .section("A")
+                                .rowLabel("1")
+                                .seatNumber("2")
+                                .seatGradeName("R")
+                                .price(110000)
+                                .build()))
+                .now(createdAt)
+                .expiresAt(expiresAt)
+                .maxSeats(4)
+                .build();
+        ReflectionTestUtils.setField(reservation, "id", reservationId);
+        ReflectionTestUtils.setField(reservation, "createdAt", createdAt);
+        return reservation;
     }
 
     private static ReservationPolicy fixedPolicy(Duration holdDuration, int maxSeats) {

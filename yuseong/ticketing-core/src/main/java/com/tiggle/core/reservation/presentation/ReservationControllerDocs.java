@@ -47,4 +47,17 @@ public interface ReservationControllerDocs {
     ReservationDetailResponse getReservationDetail(
             @Parameter(hidden = true) Long memberId,
             @Parameter(description = "예약 식별자", example = "100") Long reservationId);
+
+    @Operation(summary = "결제 전 예약 취소", description = "로그인한 사용자가 본인의 PENDING 예약을 취소하고 선점된 좌석을 AVAILABLE 상태로 복귀시킵니다.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "예약 취소 및 좌석 해제 성공"),
+        @ApiResponse(responseCode = "400", description = "잘못된 예약 식별자 형식"),
+        @ApiResponse(responseCode = "401", description = "인증 실패 또는 유효하지 않은 토큰"),
+        @ApiResponse(responseCode = "403", description = "타인의 예약에 대한 취소 거절"),
+        @ApiResponse(responseCode = "404", description = "예약을 찾을 수 없음"),
+        @ApiResponse(responseCode = "409", description = "PENDING 외 상태의 예약 취소 거절 또는 좌석 해제 상태 불일치")
+    })
+    ReservationDetailResponse cancelReservation(
+            @Parameter(hidden = true) Long memberId,
+            @Parameter(description = "예약 식별자", example = "100") Long reservationId);
 }

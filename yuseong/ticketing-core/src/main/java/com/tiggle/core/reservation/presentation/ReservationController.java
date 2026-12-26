@@ -2,6 +2,7 @@ package com.tiggle.core.reservation.presentation;
 
 import com.tiggle.core.auth.api.CurrentMemberId;
 import com.tiggle.core.common.dto.PageResponse;
+import com.tiggle.core.reservation.application.CancelReservationCommand;
 import com.tiggle.core.reservation.application.ReservationCommandService;
 import com.tiggle.core.reservation.application.ReservationDetail;
 import com.tiggle.core.reservation.application.ReservationQueryService;
@@ -20,7 +21,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-/** 구매자의 좌석 선점과 예약 조회 HTTP 요청을 처리하는 REST 컨트롤러입니다. */
+/** 구매자의 좌석 선점, 예약 조회 및 결제 전 예약 취소 HTTP 요청을 처리하는 REST 컨트롤러입니다. */
 @RestController
 @RequestMapping("/api/v1/reservations")
 @RequiredArgsConstructor
@@ -64,5 +65,17 @@ public class ReservationController implements ReservationControllerDocs {
             @CurrentMemberId Long memberId, @PathVariable Long reservationId) {
         ReservationDetail detail = reservationQueryService.getReservationDetail(memberId, reservationId);
         return ReservationDetailResponse.from(detail);
+    }
+
+    @Override
+    @PostMapping("/{reservationId}/cancel")
+    public ReservationDetailResponse cancelReservation(
+            @CurrentMemberId Long memberId, @PathVariable Long reservationId) {
+        CancelReservationCommand command = CancelReservationCommand.builder()
+                .memberId(memberId)
+                .reservationId(reservationId)
+                .build();
+        ReservationDetail canceled = reservationCommandService.cancelReservation(command);
+        return ReservationDetailResponse.from(canceled);
     }
 }
