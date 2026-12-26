@@ -14,5 +14,7 @@
 
 ## 3. 소단계(Step)별 검증과 문서 갱신 시점 분리
 
-- **중간 소단계 완료 시**: `./gradlew spotlessApply`, `task lint`, 해당 소단계의 집중 테스트, `git diff --check` 통과를 기준으로 커밋 후보를 제안합니다. 문서 갱신은 `docs/test-scenarios/`의 완료 체크와(첫 소단계이면) `docs/work-units/`의 계획 및 `in_progress` 반영만 포함합니다.
-- **마지막 소단계 완료 시**: 전체 테스트 스위트(`./gradlew check`) 실행 조건에 해당하면 전체 테스트를 검증하고, `docs/handoff/`의 완료 요약 압축과 `docs/work-units/`의 `done` 상태 동기화를 한 번에 수행합니다.
+검증 명령과 전체 테스트 실행 조건은 [testing-tdd.md](testing-tdd.md)의 "실행할 테스트 범위" 절을 따릅니다.
+
+- **중간 소단계 완료 시**: 선별 검증을 통과하면 커밋 후보를 제안하며, 문서는 `docs/test-scenarios/`의 완료 체크와(첫 소단계이면) `docs/work-units/`의 계획 및 `in_progress` 반영만 갱신합니다.
+- **마지막 소단계 완료 시**: 전체 테스트 실행 조건에 해당하면 전체 스위트를 검증하고, `docs/handoff/`의 완료 요약 압축과 `docs/work-units/`의 `done` 상태 동기화를 한 번에 수행합니다.

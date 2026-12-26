@@ -41,7 +41,7 @@
 - [api-error.md](docs/harness/api-error.md): REST 성공과 에러 응답(RFC 9457), 예외 계층, 페이지네이션, UTC 시간 표기 및 트랜잭션 경계 규칙
 - [workflow.md](docs/harness/workflow.md): 계획 승인, 의존성 전수 대조, Gradle 검증과 정적 검사, 커밋 접두어 규칙
 - [work-unit-guide.md](docs/harness/work-unit-guide.md): 전역 `work-unit-guide` 스킬에 덧붙이는 Tiggle 고유 보충 규칙(핸드오프 짝 맞춤, 백로그 연동, 소단계 검증 시점)
-- [testing-tdd.md](docs/harness/testing-tdd.md): 실무 하이브리드 테스트 전략, TDD 입문자 안내, `TODO` 빈칸 직접 작성 규칙, 프로젝트 선별 테스트 범위
+- [testing-tdd.md](docs/harness/testing-tdd.md): 실무 하이브리드 테스트 전략, TDD 진행 단위 규칙, `TODO` 빈칸 직접 작성 규칙, 프로젝트 선별 테스트 범위
 - [code-style.md](docs/harness/code-style.md): Java 21과 Spring Boot 설계 기준, 주석과 로그 작성 규칙, 계층별 기준 파일, 정적 분석 위임 영역
 - [handoff-guide.md](docs/harness/handoff-guide.md): 핸드오프 작성과 갱신, 200줄 크기 관리 규칙과 파일 네이밍 기준
 

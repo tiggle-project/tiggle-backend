@@ -5,8 +5,7 @@
 ## Java 21 및 Spring Boot 설계 기준
 
 - **DTO와 값 객체**: 불변 데이터 전달 객체(요청과 응답 DTO, 단순 값 객체)는 Java `record`를 기본으로 사용합니다.
-- **의존성 주입**: 필드 주입(`@Autowired`)을 쓰지 않고 생성자 주입을 사용합니다.
-- **Lombok 사용 범위**: `@RequiredArgsConstructor`, `@Slf4j`처럼 보일러플레이트를 줄이는 용도로만 제한적으로 사용합니다. JPA 엔티티에서는 `@Data`, `@Setter`, 무분별한 `@AllArgsConstructor`, 클래스 레벨 `@Builder`를 금지하고 의도가 드러나는 도메인 메서드로 상태를 변경합니다. 단, 생성 파라미터가 많거나 같은 타입이 연속되어 위치가 혼동될 위험이 있을 때는 생성자 또는 정적 팩토리 레벨의 `@Builder`를 사용해 불변식을 지키면서 이름 기반으로 생성하는 것을 권장합니다.
+- **Lombok 사용 범위**: `@RequiredArgsConstructor`, `@Slf4j`처럼 보일러플레이트를 줄이는 용도로만 제한적으로 사용합니다. JPA 엔티티에서는 `@Data`, `@Setter`, 무분별한 `@AllArgsConstructor`, 클래스 레벨 `@Builder`를 금지하고 의도가 드러나는 도메인 메서드로 상태를 변경합니다.
 - **매개변수 수와 순서 혼동 기준**: Checkstyle의 `ParameterNumber`(`max = 7`)를 8개 이상의 안전망으로 유지하고, 코드 리뷰 단계에서는 매개변수가 5개 이상이거나 같은 타입(`String`, `Long`, `Instant` 등)이 연속되어 순서가 혼동될 위험이 있는지를 함께 확인합니다. 생성자나 정적 팩토리는 `@Builder` 도입을 우선 검토하고, 일반 메서드는 매개변수 객체(`record`), 값 객체, 메서드를 분리하는 방법을 검토합니다. 다만 조회 결과를 그대로 담는 응답 DTO(`record`)는 필드 수만으로 억지로 쪼개지 않고 의미가 뚜렷한 하위 객체만 분리합니다.
 - **메서드 배치 순서**: 클래스 내부에서는 `public` 메서드를 위쪽에 두고, 이를 보조하는 `private` 메서드는 아래쪽에 배치해 공개 계약이 먼저 읽히게 합니다.
 - **책임 분리**: 비즈니스 규칙과 상태 전이 검증은 서비스에 몰아넣지 않고 도메인 객체 안으로 응집합니다.
@@ -36,8 +35,4 @@
 
 ## 린트와 정적 분석으로 위임한 영역
 
-아래 항목은 에이전트 문서 규칙에서 중복 관리하지 않고, 프로젝트에 적용된 **Spotless(Palantir Java Format)**, **Checkstyle(`config/checkstyle/checkstyle.xml`, `main` 전용)**, **ErrorProne(기본 규칙, `main` 전용)**으로 자동 강제합니다. 상세 도입과 커스터마이징 방법은 [java-lint-guide.md](../guides/java-lint-guide.md)를 참고하며, 아키텍처 경계 자동 검증(ArchUnit)은 [architecture.md](architecture.md)를 참고합니다.
-
-- **포맷팅 (Spotless, `main`과 `test`)**: 4칸 들여쓰기, 줄바꿈, 중괄호 위치, 공백, 파일 끝 개행, 미사용 import 제거
-- **Import, 명명, 품질, 복잡도 (Checkstyle, `main` 전용)**: 와일드카드(`*`)와 중복 import 금지, 패키지, 타입, 메서드, 변수, 상수 명명 규칙, 빈 블록과 불필요한 제어자 금지, 메서드 길이, 매개변수 개수, 순환 복잡도 상한
-- **컴파일 타임 버그 패턴 (ErrorProne, `main` 전용)**: 잘못된 포맷 문자열, 호환되지 않는 타입 간 `equals`, 불변식과 반환값 무시 같은 대표 버그 패턴 검출
+포맷팅, 명명, import, 복잡도 상한, 컴파일 타임 버그 패턴은 Spotless, Checkstyle(`config/checkstyle/checkstyle.xml`, `main` 전용), ErrorProne(`main` 전용)으로 자동 강제하며 이 문서에 중복 나열하지 않습니다. 상세 설정과 커스터마이징은 [java-lint-guide.md](../guides/java-lint-guide.md)를, 아키텍처 경계 검증(ArchUnit)은 [architecture.md](architecture.md)를 참고합니다.
