@@ -131,7 +131,6 @@ class EventQueryIntegrationTest {
 
         JsonNode items = json.path("items");
         assertThat(items).hasSize(2);
-        // 기본 정렬(createdAt DESC, id DESC)에 따라 나중에 저장된 행사부터 반환한다.
         assertThat(items.get(0).path("id").asLong()).isEqualTo(ownEventWithoutSchedule.getId());
         assertThat(items.get(0).has("description")).isFalse();
         assertThat(items.get(0).path("schedules")).isEmpty();
@@ -140,7 +139,6 @@ class EventQueryIntegrationTest {
         assertThat(eventWithScheduleNode.path("id").asLong()).isEqualTo(ownEventWithSchedule.getId());
         JsonNode schedulesNode = eventWithScheduleNode.path("schedules");
         assertThat(schedulesNode).hasSize(2);
-        // 회차는 공연 일시 오름차순으로 정렬된다.
         assertThat(schedulesNode.get(0).path("id").asLong()).isEqualTo(earlySchedule.getId());
         assertThat(schedulesNode.get(0).path("status").asText()).isEqualTo("OPEN");
         assertThat(schedulesNode.get(0).path("totalSeatCount").asLong()).isEqualTo(4L);

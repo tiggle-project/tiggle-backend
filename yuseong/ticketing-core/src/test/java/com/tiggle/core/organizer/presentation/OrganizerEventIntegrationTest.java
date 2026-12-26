@@ -414,7 +414,7 @@ class OrganizerEventIntegrationTest {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         Future<ResponseEntity<String>> patchFuture;
         try {
-            // 선행 트랜잭션이 행 잠금을 유지한 상태에서 HTTP PATCH 요청이 UPDATE 단계까지 진입해 대기하도록 동기화한다.
+            // 낙관적 락 경합을 재현하기 위해 선행 트랜잭션이 행 잠금을 유지한 상태에서 HTTP PATCH 요청이 UPDATE 단계까지 진입해 대기하도록 동기화합니다.
             patchFuture = outerTx.execute(status -> {
                 jdbcTemplate.queryForObject("SELECT id FROM events WHERE id = ? FOR UPDATE", Long.class, saved.getId());
 
