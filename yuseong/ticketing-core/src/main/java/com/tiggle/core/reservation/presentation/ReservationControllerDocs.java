@@ -1,5 +1,7 @@
 package com.tiggle.core.reservation.presentation;
 
+import com.tiggle.core.common.dto.PageResponse;
+import com.tiggle.core.reservation.domain.ReservationStatus;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -21,4 +23,28 @@ public interface ReservationControllerDocs {
     })
     ResponseEntity<ReservationDetailResponse> createReservation(
             @Parameter(hidden = true) Long memberId, CreateReservationRequest request);
+
+    @Operation(summary = "내 예약 목록 조회", description = "로그인한 사용자가 본인의 예약 목록을 최신순(createdAt DESC, id DESC)으로 조회합니다.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "내 예약 목록 조회 성공"),
+        @ApiResponse(responseCode = "400", description = "잘못된 예약 상태 또는 페이지 파라미터"),
+        @ApiResponse(responseCode = "401", description = "인증 실패 또는 유효하지 않은 토큰")
+    })
+    PageResponse<ReservationSummaryResponse> getMyReservations(
+            @Parameter(hidden = true) Long memberId,
+            @Parameter(description = "예약 상태 필터 (미지정 시 전체 상태 조회)", example = "PENDING") ReservationStatus status,
+            @Parameter(description = "페이지 번호 (0-based)", example = "0") int page,
+            @Parameter(description = "페이지 크기 (기본 20, 최대 100 상한 보정)", example = "20") int size);
+
+    @Operation(summary = "예약 상세 조회", description = "로그인한 사용자가 본인 예약의 상세 정보와 예매 시점 좌석 스냅샷을 조회합니다.")
+    @ApiResponses({
+        @ApiResponse(responseCode = "200", description = "예약 상세 조회 성공"),
+        @ApiResponse(responseCode = "400", description = "잘못된 예약 식별자 형식"),
+        @ApiResponse(responseCode = "401", description = "인증 실패 또는 유효하지 않은 토큰"),
+        @ApiResponse(responseCode = "403", description = "타인의 예약에 대한 접근 거절"),
+        @ApiResponse(responseCode = "404", description = "예약을 찾을 수 없음")
+    })
+    ReservationDetailResponse getReservationDetail(
+            @Parameter(hidden = true) Long memberId,
+            @Parameter(description = "예약 식별자", example = "100") Long reservationId);
 }
