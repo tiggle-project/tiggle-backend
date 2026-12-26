@@ -1,0 +1,107 @@
+package com.tiggle.core.reservation.application;
+
+import com.tiggle.core.common.error.BusinessException;
+import com.tiggle.core.organizer.api.HeldSeatSnapshot;
+import com.tiggle.core.organizer.api.ScheduleSeatReservationPort;
+import com.tiggle.core.reservation.domain.Reservation;
+import com.tiggle.core.reservation.domain.ReservationErrorCode;
+import com.tiggle.core.reservation.domain.ReservationRepository;
+import com.tiggle.core.reservation.domain.ReservationSeatSnapshot;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 구매자의 좌석 선점과 예약 생성 명령을 처리하는 애플리케이션 서비스입니다. */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+@Transactional(readOnly = true)
+public class ReservationCommandService {
+
+    private final ScheduleSeatReservationPort scheduleSeatReservationPort;
+    private final ReservationRepository reservationRepository;
+    private final ReservationPolicy reservationPolicy;
+    private final Clock clock;
+
+    @Transactional
+    public ReservationDetail createReservation(CreateReservationCommand command) {
+        Objects.requireNonNull(command, "command must not be null");
+        validateCommand(command);
+
+        Instant now = clock.instant();
+        Instant expiresAt = now.plus(reservationPolicy.holdDuration());
+        List<HeldSeatSnapshot> heldSeats =
+                scheduleSeatReservationPort.holdSeats(command.scheduleId(), command.seatIds(), now);
+
+        List<ReservationSeatSnapshot> seatSnapshots = heldSeats.stream()
+                .map(ReservationCommandService::toReservationSeatSnapshot)
+                .toList();
+
+        Reservation reservation = Reservation.builder()
+                .memberId(command.memberId())
+                .scheduleId(command.scheduleId())
+                .seatSnapshots(seatSnapshots)
+                .now(now)
+                .expiresAt(expiresAt)
+                .maxSeats(reservationPolicy.maxSeatsPerReservation())
+                .build();
+
+        Reservation saved = reservationRepository.save(reservation);
+        log.info(
+                "좌석 선점 및 예약을 생성했습니다. reservationId={}, memberId={}, scheduleId={}, seatCount={}, totalAmount={}",
+                saved.getId(),
+                saved.getMemberId(),
+                saved.getScheduleId(),
+                saved.getSeats().size(),
+                saved.getTotalAmount());
+        return ReservationDetail.from(saved);
+    }
+
+    private void validateCommand(CreateReservationCommand command) {
+        if (command.memberId() == null) {
+            throw new BusinessException(ReservationErrorCode.INVALID_INPUT, "회원 식별자는 필수입니다.");
+        }
+        if (command.scheduleId() == null) {
+            throw new BusinessException(ReservationErrorCode.INVALID_INPUT, "회차 식별자는 필수입니다.");
+        }
+
+        List<Long> seatIds = command.seatIds();
+        int maxSeats = reservationPolicy.maxSeatsPerReservation();
+        if (seatIds.isEmpty()) {
+            throw new BusinessException(ReservationErrorCode.INVALID_INPUT, "좌석은 최소 1석 이상 선택해야 합니다.");
+        }
+        if (seatIds.size() > maxSeats) {
+            throw new BusinessException(
+                    ReservationErrorCode.INVALID_INPUT, "좌석은 1회 최대 " + maxSeats + "석까지 선택할 수 있습니다.");
+        }
+
+        // 불필요한 organizer 포트 호출과 DB 조회를 막기 위해 좌석 ID의 null과 중복 여부를 선점 전에 검사합니다.
+        Set<Long> seen = new HashSet<>(seatIds.size());
+        for (Long seatId : seatIds) {
+            if (seatId == null) {
+                throw new BusinessException(ReservationErrorCode.INVALID_INPUT, "좌석 식별자는 비어 있을 수 없습니다.");
+            }
+            if (!seen.add(seatId)) {
+                throw new BusinessException(ReservationErrorCode.INVALID_INPUT, "중복된 좌석은 함께 예약할 수 없습니다.");
+            }
+        }
+    }
+
+    private static ReservationSeatSnapshot toReservationSeatSnapshot(HeldSeatSnapshot snapshot) {
+        return ReservationSeatSnapshot.builder()
+                .seatId(snapshot.seatId())
+                .section(snapshot.section())
+                .rowLabel(snapshot.rowLabel())
+                .seatNumber(snapshot.seatNumber())
+                .seatGradeName(snapshot.seatGradeName())
+                .price(snapshot.price())
+                .build();
+    }
+}
