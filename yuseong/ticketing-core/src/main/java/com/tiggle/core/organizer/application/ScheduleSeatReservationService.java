@@ -25,7 +25,6 @@ import org.springframework.transaction.annotation.Transactional;
 /** 예약 도메인에 좌석 선점과 해제 기능을 제공하는 공개 창구 구현 서비스입니다. */
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class ScheduleSeatReservationService implements ScheduleSeatReservationPort {
 
     private final EventScheduleRepository eventScheduleRepository;

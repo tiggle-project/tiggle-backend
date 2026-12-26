@@ -19,7 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class OrganizerEventCommandService {
 
     private static final List<ScheduleStatus> NON_MODIFIABLE_STATUSES =

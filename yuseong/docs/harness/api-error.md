@@ -54,6 +54,6 @@
 
 ## 6. 트랜잭션 경계 규칙
 
-- `application` 계층의 서비스 클래스에는 `@Transactional(readOnly = true)`를 기본으로 두고, 데이터 변경이 필요한 메서드에만 `@Transactional`을 명시합니다.
+- `application` 계층의 조회 전용 서비스(`*QueryService`)에는 클래스 수준 `@Transactional(readOnly = true)`를 기본으로 둡니다. 쓰기 전용 서비스(`*CommandService` 등 변경 명령만 다루는 서비스)와 혼합 서비스는 클래스 수준 `@Transactional(readOnly = true)`를 두지 않고, 데이터 변경 메서드에는 `@Transactional`을, 조회 메서드에는 `@Transactional(readOnly = true)`를 각각 명시합니다.
 - 외부 네트워크 호출(PG 승인, 소셜 로그인 OAuth2, AWS S3 업로드)은 DB 커넥션 점유를 막기 위해 DB 트랜잭션 바깥에서 수행합니다.
 - 분산 락(Redisson 등)을 사용할 때는 **락 획득 → 트랜잭션 시작 → 트랜잭션 커밋 → 락 해제** 순서를 지켜, 커밋 전에 락이 먼저 풀리는 동시성 버그를 방지합니다.
