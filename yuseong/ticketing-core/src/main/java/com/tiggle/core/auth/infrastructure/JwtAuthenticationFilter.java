@@ -55,16 +55,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         return SKIP_FILTER_MATCHERS.stream().anyMatch(matcher -> matcher.matches(request));
     }
 
-    private static List<RequestMatcher> buildSkipFilterMatchers() {
-        PathPatternRequestMatcher.Builder builder = PathPatternRequestMatcher.withDefaults();
-        List<RequestMatcher> matchers = new ArrayList<>();
-        matchers.add(builder.matcher(HttpMethod.POST, SecurityConfig.TOKEN_REFRESH_PATH));
-        for (String pattern : SecurityConfig.PUBLIC_ENDPOINTS) {
-            matchers.add(builder.matcher(pattern));
-        }
-        return List.copyOf(matchers);
-    }
-
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
@@ -126,6 +116,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         }
 
         filterChain.doFilter(request, response);
+    }
+
+    private static List<RequestMatcher> buildSkipFilterMatchers() {
+        PathPatternRequestMatcher.Builder builder = PathPatternRequestMatcher.withDefaults();
+        List<RequestMatcher> matchers = new ArrayList<>();
+        matchers.add(builder.matcher(HttpMethod.POST, SecurityConfig.TOKEN_REFRESH_PATH));
+        for (String pattern : SecurityConfig.PUBLIC_ENDPOINTS) {
+            matchers.add(builder.matcher(pattern));
+        }
+        return List.copyOf(matchers);
     }
 
     private void failAuthentication(
