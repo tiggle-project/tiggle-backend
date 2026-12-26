@@ -64,7 +64,8 @@ public record OrganizerEventSummaryResponse(
             ScheduleStatus status,
 
             @Schema(description = "총 좌석 수", example = "120") long totalSeatCount,
-            @Schema(description = "판매 좌석 수", example = "0") long soldSeatCount) {
+            @Schema(description = "선점 좌석 수", example = "12") long heldSeatCount,
+            @Schema(description = "판매 좌석 수", example = "35") long soldSeatCount) {
 
         public static ScheduleSalesResponse from(OrganizerEventSummary.ScheduleSalesSummary summary) {
             return new ScheduleSalesResponse(
@@ -74,6 +75,7 @@ public record OrganizerEventSummaryResponse(
                     summary.salesCloseAt(),
                     summary.status(),
                     summary.totalSeatCount(),
+                    summary.heldSeatCount(),
                     summary.soldSeatCount());
         }
     }

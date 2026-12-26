@@ -6,6 +6,7 @@ import com.tiggle.core.organizer.domain.EventRepository;
 import com.tiggle.core.organizer.domain.EventScheduleRepository;
 import com.tiggle.core.organizer.domain.OrganizerErrorCode;
 import com.tiggle.core.organizer.domain.ScheduleStatus;
+import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -25,6 +26,7 @@ public class OrganizerEventCommandService {
 
     private final EventRepository eventRepository;
     private final EventScheduleRepository eventScheduleRepository;
+    private final Clock clock;
 
     @Transactional
     public Event createEvent(Long organizerId, CreateEventCommand command) {
@@ -64,15 +66,15 @@ public class OrganizerEventCommandService {
                 .orElseThrow(() -> new BusinessException(OrganizerErrorCode.EVENT_NOT_FOUND));
         event.validateOwner(organizerId);
 
-        boolean hasOpenedOrClosedSchedule =
-                eventScheduleRepository.existsByEventIdAndStatusIn(eventId, NON_MODIFIABLE_STATUSES);
+        boolean hasNonModifiableSchedule =
+                eventScheduleRepository.existsNonModifiableSchedule(eventId, NON_MODIFIABLE_STATUSES, clock.instant());
         event.update(
                 organizerId,
                 command.title() != null ? command.title() : event.getTitle(),
                 command.description() != null ? command.description() : event.getDescription(),
                 command.venue() != null ? command.venue() : event.getVenue(),
                 command.category() != null ? command.category() : event.getCategory(),
-                hasOpenedOrClosedSchedule);
+                hasNonModifiableSchedule);
 
         log.info("행사를 수정했습니다. eventId={}, organizerId={}", event.getId(), organizerId);
         return event;

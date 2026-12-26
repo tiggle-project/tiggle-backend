@@ -15,6 +15,7 @@ import com.tiggle.core.organizer.domain.OrganizerErrorCode;
 import com.tiggle.core.organizer.domain.SeatGrade;
 import com.tiggle.core.organizer.domain.SeatGradeRepository;
 import com.tiggle.core.organizer.domain.SeatRepository;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -40,6 +41,7 @@ public class EventQueryService {
     private final SeatRepository seatRepository;
     private final EventImageRepository eventImageRepository;
     private final EventImageUrlResolver eventImageUrlResolver;
+    private final Clock clock;
 
     /** 공개 행사 목록 화면을 구성하기 위해 조건에 맞는 행사 페이지와 대표 썸네일 URL, 가장 빠른 공연 일시를 일괄 조회합니다. */
     public PageResponse<EventSummary> searchEvents(EventSearchCondition condition, int page, int size, String sort) {
@@ -91,12 +93,14 @@ public class EventQueryService {
             totalSeatCountByScheduleId.merge(row.getScheduleId(), row.getSeatCount(), Long::sum);
         }
 
+        Instant now = clock.instant();
         List<EventDetail.ScheduleDetail> scheduleDetails = schedules.stream()
                 .map(schedule -> toScheduleDetail(
                         schedule,
                         gradesByScheduleId.getOrDefault(schedule.getId(), List.of()),
                         seatCountByGradeId,
-                        totalSeatCountByScheduleId.getOrDefault(schedule.getId(), 0L)))
+                        totalSeatCountByScheduleId.getOrDefault(schedule.getId(), 0L),
+                        now))
                 .toList();
 
         return toEventDetail(event, imageDetails, scheduleDetails);
@@ -132,7 +136,11 @@ public class EventQueryService {
     }
 
     private EventDetail.ScheduleDetail toScheduleDetail(
-            EventSchedule schedule, List<SeatGrade> grades, Map<Long, Long> seatCountByGradeId, long totalSeatCount) {
+            EventSchedule schedule,
+            List<SeatGrade> grades,
+            Map<Long, Long> seatCountByGradeId,
+            long totalSeatCount,
+            Instant now) {
         List<EventDetail.SeatGradeDetail> gradeDetails = grades.stream()
                 .map(grade -> new EventDetail.SeatGradeDetail(
                         grade.getId(),
@@ -145,7 +153,7 @@ public class EventQueryService {
                 schedule.getPerformanceAt(),
                 schedule.getSalesOpenAt(),
                 schedule.getSalesCloseAt(),
-                schedule.getStatus(),
+                schedule.effectiveStatus(now),
                 totalSeatCount,
                 gradeDetails);
     }

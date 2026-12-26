@@ -73,8 +73,30 @@ public class EventSchedule extends BaseTimeEntity {
         this.status = ScheduleStatus.CLOSED;
     }
 
-    public void validateSeatLayoutModifiable() {
-        if (this.status != ScheduleStatus.SCHEDULED) {
+    /** 스케줄러 지연 구간에서도 정확한 회차 상태를 제공하기 위해 서버 시각 기준으로 유효 상태를 계산하며, 이미 마감된 CLOSED 상태는 항상 유지합니다. */
+    public ScheduleStatus effectiveStatus(Instant now) {
+        Objects.requireNonNull(now, "now must not be null");
+        if (this.status == ScheduleStatus.CLOSED) {
+            return ScheduleStatus.CLOSED;
+        }
+        if (!now.isBefore(this.salesCloseAt)) {
+            return ScheduleStatus.CLOSED;
+        }
+        if (!now.isBefore(this.salesOpenAt)) {
+            return ScheduleStatus.OPEN;
+        }
+        return ScheduleStatus.SCHEDULED;
+    }
+
+    /** 실시간 예매 진입 시점에 회차가 실제로 예매 가능한 상태인지 판별하기 위해 유효 상태가 OPEN인지 확인합니다. */
+    public boolean isBookableAt(Instant now) {
+        return effectiveStatus(now) == ScheduleStatus.OPEN;
+    }
+
+    /** 예매 오픈 시각이 도래한 직후의 스케줄러 지연 구간에도 좌석 교체를 차단하기 위해 DB 상태와 서버 시각을 함께 검증합니다. */
+    public void validateSeatLayoutModifiable(Instant now) {
+        Objects.requireNonNull(now, "now must not be null");
+        if (this.status != ScheduleStatus.SCHEDULED || !now.isBefore(this.salesOpenAt)) {
             throw new BusinessException(OrganizerErrorCode.SEAT_LAYOUT_NOT_MODIFIABLE);
         }
     }

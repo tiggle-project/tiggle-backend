@@ -21,6 +21,7 @@ import com.tiggle.core.organizer.domain.SeatGrade;
 import com.tiggle.core.organizer.domain.SeatGradeRepository;
 import com.tiggle.core.organizer.domain.SeatRepository;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -35,6 +36,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 @Import(TestcontainersConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
@@ -42,7 +44,6 @@ class EventQueryIntegrationTest {
 
     private static final String ORGANIZER_EVENTS_PATH = "/api/v1/organizer/events";
     private static final String PUBLIC_EVENTS_PATH = "/api/v1/events";
-    private static final Instant BASE_NOW = Instant.parse("2026-12-15T00:00:00Z");
 
     @Autowired
     private TestRestTemplate restTemplate;
@@ -72,6 +73,9 @@ class EventQueryIntegrationTest {
     private EventImageRepository eventImageRepository;
 
     @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
     private StringRedisTemplate stringRedisTemplate;
 
     @BeforeEach
@@ -98,16 +102,22 @@ class EventQueryIntegrationTest {
         Event ownEventWithoutSchedule = saveEvent(owner.getId(), "회차 없는 전시", EventCategory.EXHIBITION);
         Event otherEvent = saveEvent(other.getId(), "남의 뮤지컬", EventCategory.MUSICAL);
 
-        EventSchedule lateSchedule = saveSchedule(ownEventWithSchedule.getId(), BASE_NOW.plusSeconds(86400 * 10));
-        EventSchedule earlySchedule = saveSchedule(ownEventWithSchedule.getId(), BASE_NOW.plusSeconds(86400 * 5));
+        Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        EventSchedule lateSchedule = saveFutureSchedule(ownEventWithSchedule.getId(), now.plusSeconds(86400 * 10));
+        EventSchedule earlySchedule = saveDueOpenSchedule(ownEventWithSchedule.getId(), now);
         earlySchedule.open();
         eventScheduleRepository.save(earlySchedule);
 
         SeatGrade vip = saveSeatGrade(earlySchedule.getId(), "VIP", 150000);
         saveSeat(earlySchedule.getId(), vip.getId(), "A", "1", "1");
-        saveSeat(earlySchedule.getId(), vip.getId(), "A", "1", "2");
+        Seat heldSeat = saveSeat(earlySchedule.getId(), vip.getId(), "A", "1", "2");
+        Seat soldSeat1 = saveSeat(earlySchedule.getId(), vip.getId(), "A", "1", "3");
+        Seat soldSeat2 = saveSeat(earlySchedule.getId(), vip.getId(), "A", "1", "4");
+        updateSeatStatus(heldSeat.getId(), "HELD");
+        updateSeatStatus(soldSeat1.getId(), "SOLD");
+        updateSeatStatus(soldSeat2.getId(), "SOLD");
 
-        saveSchedule(otherEvent.getId(), BASE_NOW.plusSeconds(86400 * 7));
+        saveFutureSchedule(otherEvent.getId(), now.plusSeconds(86400 * 7));
 
         ResponseEntity<String> response = get(ORGANIZER_EVENTS_PATH, issueAccessToken(owner));
 
@@ -133,13 +143,51 @@ class EventQueryIntegrationTest {
         // 회차는 공연 일시 오름차순으로 정렬된다.
         assertThat(schedulesNode.get(0).path("id").asLong()).isEqualTo(earlySchedule.getId());
         assertThat(schedulesNode.get(0).path("status").asText()).isEqualTo("OPEN");
-        assertThat(schedulesNode.get(0).path("totalSeatCount").asLong()).isEqualTo(2L);
-        assertThat(schedulesNode.get(0).path("soldSeatCount").asLong()).isZero();
+        assertThat(schedulesNode.get(0).path("totalSeatCount").asLong()).isEqualTo(4L);
+        assertThat(schedulesNode.get(0).path("heldSeatCount").asLong()).isEqualTo(1L);
+        assertThat(schedulesNode.get(0).path("soldSeatCount").asLong()).isEqualTo(2L);
 
         assertThat(schedulesNode.get(1).path("id").asLong()).isEqualTo(lateSchedule.getId());
         assertThat(schedulesNode.get(1).path("status").asText()).isEqualTo("SCHEDULED");
         assertThat(schedulesNode.get(1).path("totalSeatCount").asLong()).isZero();
+        assertThat(schedulesNode.get(1).path("heldSeatCount").asLong()).isZero();
         assertThat(schedulesNode.get(1).path("soldSeatCount").asLong()).isZero();
+    }
+
+    @Test
+    @DisplayName("DB 상태가 아직 SCHEDULED라도 오픈 또는 마감 시각이 도래한 회차는 EVT-02와 ORG-02에서 유효 상태로 반환된다")
+    void returnsEffectiveScheduleStatusForDueSchedulesInEventDetailAndMyEvents() throws Exception {
+        Member owner = saveOrganizer("org-effective-1", "org-effective-1@tiggle.dev", "유효상태주최자");
+        Event event = saveEvent(owner.getId(), "실시간 상태 검증 공연", EventCategory.CONCERT);
+
+        Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        EventSchedule dueClosedSchedule = saveDueClosedSchedule(event.getId(), now);
+        EventSchedule dueOpenSchedule = saveDueOpenSchedule(event.getId(), now);
+        EventSchedule futureSchedule = saveFutureSchedule(event.getId(), now.plusSeconds(86400 * 10));
+
+        ResponseEntity<String> detailResponse = get(PUBLIC_EVENTS_PATH + "/" + event.getId(), null);
+        assertThat(detailResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode detailSchedules =
+                objectMapper.readTree(detailResponse.getBody()).path("schedules");
+        assertThat(detailSchedules).hasSize(3);
+        assertThat(detailSchedules.get(0).path("id").asLong()).isEqualTo(dueClosedSchedule.getId());
+        assertThat(detailSchedules.get(0).path("status").asText()).isEqualTo("CLOSED");
+        assertThat(detailSchedules.get(1).path("id").asLong()).isEqualTo(dueOpenSchedule.getId());
+        assertThat(detailSchedules.get(1).path("status").asText()).isEqualTo("OPEN");
+        assertThat(detailSchedules.get(2).path("id").asLong()).isEqualTo(futureSchedule.getId());
+        assertThat(detailSchedules.get(2).path("status").asText()).isEqualTo("SCHEDULED");
+
+        ResponseEntity<String> myEventsResponse = get(ORGANIZER_EVENTS_PATH, issueAccessToken(owner));
+        assertThat(myEventsResponse.getStatusCode()).isEqualTo(HttpStatus.OK);
+        JsonNode mySchedules = objectMapper
+                .readTree(myEventsResponse.getBody())
+                .path("items")
+                .get(0)
+                .path("schedules");
+        assertThat(mySchedules).hasSize(3);
+        assertThat(mySchedules.get(0).path("status").asText()).isEqualTo("CLOSED");
+        assertThat(mySchedules.get(1).path("status").asText()).isEqualTo("OPEN");
+        assertThat(mySchedules.get(2).path("status").asText()).isEqualTo("SCHEDULED");
     }
 
     @Test
@@ -211,8 +259,9 @@ class EventQueryIntegrationTest {
         EventImage firstImage = saveImage(event.getId(), firstObjectKey, 0L);
         EventImage secondImage = saveImage(event.getId(), secondObjectKey, 1L);
 
-        EventSchedule lateSchedule = saveSchedule(event.getId(), BASE_NOW.plusSeconds(86400 * 10));
-        EventSchedule earlySchedule = saveSchedule(event.getId(), BASE_NOW.plusSeconds(86400 * 3));
+        Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
+        EventSchedule lateSchedule = saveFutureSchedule(event.getId(), now.plusSeconds(86400 * 10));
+        EventSchedule earlySchedule = saveFutureSchedule(event.getId(), now.plusSeconds(86400 * 3));
 
         SeatGrade vip = saveSeatGrade(earlySchedule.getId(), "VIP", 180000);
         SeatGrade unusedR = saveSeatGrade(earlySchedule.getId(), "R", 120000);
@@ -326,14 +375,41 @@ class EventQueryIntegrationTest {
                 .build());
     }
 
-    private EventSchedule saveSchedule(Long eventId, Instant performanceAt) {
+    private EventSchedule saveFutureSchedule(Long eventId, Instant performanceAt) {
+        Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         return eventScheduleRepository.save(EventSchedule.builder()
                 .eventId(eventId)
                 .performanceAt(performanceAt)
-                .salesOpenAt(BASE_NOW.plusSeconds(3600))
+                .salesOpenAt(now.plusSeconds(3600))
                 .salesCloseAt(performanceAt.minusSeconds(3600))
-                .now(BASE_NOW)
+                .now(now)
                 .build());
+    }
+
+    private EventSchedule saveDueOpenSchedule(Long eventId, Instant now) {
+        Instant pastBase = now.minusSeconds(120);
+        return eventScheduleRepository.save(EventSchedule.builder()
+                .eventId(eventId)
+                .performanceAt(now.plusSeconds(86400 * 5))
+                .salesOpenAt(pastBase.plusSeconds(60))
+                .salesCloseAt(now.plusSeconds(86400 * 4))
+                .now(pastBase)
+                .build());
+    }
+
+    private EventSchedule saveDueClosedSchedule(Long eventId, Instant now) {
+        Instant pastBase = now.minusSeconds(7200);
+        return eventScheduleRepository.save(EventSchedule.builder()
+                .eventId(eventId)
+                .performanceAt(now.plusSeconds(3600))
+                .salesOpenAt(pastBase.plusSeconds(1800))
+                .salesCloseAt(now.minusSeconds(60))
+                .now(pastBase)
+                .build());
+    }
+
+    private void updateSeatStatus(Long seatId, String status) {
+        jdbcTemplate.update("UPDATE seats SET status = ? WHERE id = ?", status, seatId);
     }
 
     private SeatGrade saveSeatGrade(Long scheduleId, String name, int price) {

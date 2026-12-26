@@ -14,12 +14,15 @@ import com.tiggle.core.organizer.domain.EventRepository;
 import com.tiggle.core.organizer.domain.EventScheduleRepository;
 import com.tiggle.core.organizer.domain.OrganizerErrorCode;
 import com.tiggle.core.organizer.domain.ScheduleStatus;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -30,6 +33,7 @@ class OrganizerEventCommandServiceTest {
     private static final Long ORGANIZER_ID = 10L;
     private static final Long OTHER_ORGANIZER_ID = 20L;
     private static final Long EVENT_ID = 100L;
+    private static final Instant FIXED_NOW = Instant.parse("2026-12-16T00:00:00Z");
 
     @Mock
     private EventRepository eventRepository;
@@ -37,8 +41,14 @@ class OrganizerEventCommandServiceTest {
     @Mock
     private EventScheduleRepository eventScheduleRepository;
 
-    @InjectMocks
     private OrganizerEventCommandService organizerEventCommandService;
+
+    @BeforeEach
+    void setUp() {
+        Clock fixedClock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
+        organizerEventCommandService =
+                new OrganizerEventCommandService(eventRepository, eventScheduleRepository, fixedClock);
+    }
 
     @Test
     @DisplayName("유효한 입력으로 행사를 등록하면 저장된 행사를 반환한다")
@@ -104,12 +114,12 @@ class OrganizerEventCommandServiceTest {
     }
 
     @Test
-    @DisplayName("OPEN 또는 CLOSED 회차가 하나라도 존재하면 소유 주최자라도 EVENT_NOT_MODIFIABLE 예외로 수정을 차단한다")
-    void rejectsUpdateWhenOpenedOrClosedScheduleExists() {
+    @DisplayName("OPEN 또는 CLOSED이거나 오픈 시각이 도래한 회차가 하나라도 존재하면 소유 주최자라도 EVENT_NOT_MODIFIABLE 예외로 수정을 차단한다")
+    void rejectsUpdateWhenNonModifiableScheduleExists() {
         Event event = createPersistedEvent();
         given(eventRepository.findByIdWithOptimisticForceIncrement(EVENT_ID)).willReturn(Optional.of(event));
-        given(eventScheduleRepository.existsByEventIdAndStatusIn(
-                        EVENT_ID, List.of(ScheduleStatus.OPEN, ScheduleStatus.CLOSED)))
+        given(eventScheduleRepository.existsNonModifiableSchedule(
+                        EVENT_ID, List.of(ScheduleStatus.OPEN, ScheduleStatus.CLOSED), FIXED_NOW))
                 .willReturn(true);
         UpdateEventCommand command = new UpdateEventCommand("수정 제목", null, null, null);
 
@@ -122,12 +132,12 @@ class OrganizerEventCommandServiceTest {
     }
 
     @Test
-    @DisplayName("OPEN이나 CLOSED 회차가 없으면 전달된 필드만 갱신하고 null 필드는 기존 값을 유지한다")
+    @DisplayName("수정 불가 회차가 없으면 전달된 필드만 갱신하고 null 필드는 기존 값을 유지한다")
     void updatesOnlyProvidedFieldsWhenModifiable() {
         Event event = createPersistedEvent();
         given(eventRepository.findByIdWithOptimisticForceIncrement(EVENT_ID)).willReturn(Optional.of(event));
-        given(eventScheduleRepository.existsByEventIdAndStatusIn(
-                        EVENT_ID, List.of(ScheduleStatus.OPEN, ScheduleStatus.CLOSED)))
+        given(eventScheduleRepository.existsNonModifiableSchedule(
+                        EVENT_ID, List.of(ScheduleStatus.OPEN, ScheduleStatus.CLOSED), FIXED_NOW))
                 .willReturn(false);
 
         Event updated = organizerEventCommandService.updateEvent(

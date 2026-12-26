@@ -27,5 +27,6 @@ public record OrganizerEventSummary(
             Instant salesCloseAt,
             ScheduleStatus status,
             long totalSeatCount,
+            long heldSeatCount,
             long soldSeatCount) {}
 }

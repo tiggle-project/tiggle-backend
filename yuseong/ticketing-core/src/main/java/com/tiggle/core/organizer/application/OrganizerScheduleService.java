@@ -82,7 +82,7 @@ public class OrganizerScheduleService {
                 .findById(schedule.getEventId())
                 .orElseThrow(() -> new BusinessException(OrganizerErrorCode.EVENT_NOT_FOUND));
         event.validateOwner(organizerId);
-        schedule.validateSeatLayoutModifiable();
+        schedule.validateSeatLayoutModifiable(clock.instant());
 
         seatRepository.deleteByScheduleId(scheduleId);
         seatGradeRepository.deleteByScheduleId(scheduleId);

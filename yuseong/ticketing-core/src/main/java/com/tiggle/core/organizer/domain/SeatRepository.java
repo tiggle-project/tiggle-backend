@@ -17,14 +17,14 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
     @Query("DELETE FROM Seat s WHERE s.scheduleId = :scheduleId")
     void deleteByScheduleId(@Param("scheduleId") Long scheduleId);
 
-    /** 주최자 내 행사 목록에서 N+1 없이 회차별 총 좌석 수를 구하기 위해 GROUP BY 한 번의 쿼리로 일괄 집계합니다. */
+    /** 주최자 내 행사 목록에서 N+1 없이 회차별 총 좌석 수와 선점 및 판매 좌석 수를 구하기 위해 상태별 좌석 수를 일괄 집계합니다. */
     @Query("""
-            SELECT s.scheduleId AS scheduleId, COUNT(s.id) AS seatCount
+            SELECT s.scheduleId AS scheduleId, s.status AS status, COUNT(s.id) AS seatCount
             FROM Seat s
             WHERE s.scheduleId IN :scheduleIds
-            GROUP BY s.scheduleId
+            GROUP BY s.scheduleId, s.status
             """)
-    List<ScheduleSeatCount> countByScheduleIds(@Param("scheduleIds") Collection<Long> scheduleIds);
+    List<ScheduleSeatStatusCount> countByScheduleIdsGroupByStatus(@Param("scheduleIds") Collection<Long> scheduleIds);
 
     /** 공개 행사 상세 조회에서 N+1 없이 회차와 좌석 등급별 좌석 수를 구하기 위해 GROUP BY 한 번의 쿼리로 일괄 집계합니다. */
     @Query("""
@@ -35,9 +35,11 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
             """)
     List<SeatGradeSeatCount> countByScheduleIdsAndSeatGrade(@Param("scheduleIds") Collection<Long> scheduleIds);
 
-    /** 회차별 총 좌석 수 집계 프로젝션입니다. */
-    interface ScheduleSeatCount {
+    /** 회차와 좌석 상태별 좌석 수 집계 프로젝션입니다. */
+    interface ScheduleSeatStatusCount {
         Long getScheduleId();
+
+        SeatStatus getStatus();
 
         long getSeatCount();
     }

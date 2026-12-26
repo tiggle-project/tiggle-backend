@@ -383,6 +383,32 @@ class OrganizerScheduleServiceTest {
     }
 
     @Test
+    @DisplayName("DB 상태가 SCHEDULED라도 서버 시각이 salesOpenAt 이상이면 좌석 일괄 교체를 409 예외로 거절한다")
+    void rejectsSeatLayoutReplacementWhenSalesOpenAtHasReachedEvenIfStatusIsScheduled() {
+        Event event = createPersistedEvent();
+        EventSchedule dueSchedule = EventSchedule.builder()
+                .eventId(EVENT_ID)
+                .performanceAt(FIXED_NOW.plusSeconds(7200))
+                .salesOpenAt(FIXED_NOW)
+                .salesCloseAt(FIXED_NOW.plusSeconds(3600))
+                .now(FIXED_NOW.minusSeconds(60))
+                .build();
+        ReflectionTestUtils.setField(dueSchedule, "id", SCHEDULE_ID);
+
+        given(eventScheduleRepository.findByIdWithOptimisticForceIncrement(SCHEDULE_ID))
+                .willReturn(Optional.of(dueSchedule));
+        given(eventRepository.findById(EVENT_ID)).willReturn(Optional.of(event));
+
+        assertThatThrownBy(() ->
+                        organizerScheduleService.replaceSeatLayout(ORGANIZER_ID, SCHEDULE_ID, validSeatLayoutCommand()))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(OrganizerErrorCode.SEAT_LAYOUT_NOT_MODIFIABLE);
+
+        verifyNoInteractions(seatGradeRepository, seatRepository);
+    }
+
+    @Test
     @DisplayName("존재하지 않는 회차나 타 주최자의 회차에 좌석 일괄 등록을 시도하면 각각 404, 403 예외를 던진다")
     void rejectsSeatLayoutReplacementWhenScheduleNotFoundOrForbidden() {
         ReplaceSeatLayoutCommand command = validSeatLayoutCommand();
