@@ -2,8 +2,8 @@
 
 - **상태**: Accepted
 - **작성일**: 2026-12-15
-- **최종 갱신일**: 2026-12-23 (M1-2 U4, U5, U6 구현 결과에 맞춰 분리된 서비스명, `*Command` 적용 사례, `domain` 조회 조건 객체 배치 근거 및 예시 시그니처 현행화)
-- **관련 범위**: 전 도메인 공통 계층 경계 기준 및 M1-2 `organizer` 도메인 (`CreateEventCommand`, `UpdateEventCommand`, `CreateScheduleCommand`, `ReplaceSeatLayoutCommand`, `IssueImagePresignedUrlCommand`, `EventSearchCondition`, `OrganizerEventCommandService`, `OrganizerEventQueryService`)
+- **최종 갱신일**: 2026-12-26 (Command DTO 명명 일관화를 위해 `IssueImagePresignedUrlCommand`를 `CreateImagePresignedUrlCommand`로 통일)
+- **관련 범위**: 전 도메인 공통 계층 경계 기준 및 M1-2 `organizer` 도메인 (`CreateEventCommand`, `UpdateEventCommand`, `CreateScheduleCommand`, `ReplaceSeatLayoutCommand`, `CreateImagePresignedUrlCommand`, `EventSearchCondition`, `OrganizerEventCommandService`, `OrganizerEventQueryService`)
 
 ## 1. 배경 (Context)
 
@@ -28,7 +28,7 @@ M1-2 U2에서 주최자 행사 등록과 부분 수정 API(`POST /api/v1/organiz
 ### 2.2 `application` Command 도입 기준과 배치
 
 - **파라미터가 1개에서 3개까지인 단순 유스케이스**: 별도 Command를 만들지 않고 원시 타입이나 도메인 타입 파라미터를 그대로 전달합니다(예: `MemberService.updateMemberRole(Long memberId, AssignableRole targetRole)`, `OrganizerEventImageService.registerImage(Long organizerId, Long eventId, String objectKey)`).
-- **파라미터가 4개 이상이거나 추후 필드가 늘어날 여지가 있는 등록과 수정 유스케이스**: `application` 패키지에 별도 파일의 Java `record`로 `*Command`를 정의합니다(예: `CreateEventCommand`, `UpdateEventCommand`, `CreateScheduleCommand`, `ReplaceSeatLayoutCommand`, `IssueImagePresignedUrlCommand`). 동적 검색처럼 리포지토리 포트에 직접 넘기는 조회 조건은 `domain` 패키지의 `*Condition`(`EventSearchCondition`)으로 정의해 계층 단방향 의존성을 지킵니다.
+- **파라미터가 4개 이상이거나 추후 필드가 늘어날 여지가 있는 등록과 수정 유스케이스**: `application` 패키지에 별도 파일의 Java `record`로 `*Command`를 정의합니다(예: `CreateEventCommand`, `UpdateEventCommand`, `CreateScheduleCommand`, `ReplaceSeatLayoutCommand`, `CreateImagePresignedUrlCommand`). 동적 검색처럼 리포지토리 포트에 직접 넘기는 조회 조건은 `domain` 패키지의 `*Condition`(`EventSearchCondition`)으로 정의해 계층 단방향 의존성을 지킵니다.
 - **변환 위치**: `presentation`의 `*Request`가 `toCommand()` 메서드로 `application`의 `*Command`를 생성해 서비스에 전달합니다. 이로써 `presentation -> application -> domain` 단방향 의존성을 유지합니다.
 - **배치 방식**: 서비스 내부 중첩 `record` 대신 `application` 패키지의 별도 파일로 작성해 서비스 클래스의 비대화를 막고 기존 `auth.domain` 값 객체 및 `auth.presentation` DTO의 파일당 1개 `record` 컨벤션과 일관성을 유지합니다.
 

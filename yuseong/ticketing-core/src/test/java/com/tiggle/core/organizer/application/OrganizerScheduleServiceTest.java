@@ -191,9 +191,9 @@ class OrganizerScheduleServiceTest {
 
         ReplaceSeatLayoutCommand command = new ReplaceSeatLayoutCommand(
                 List.of(
-                        new ReplaceSeatLayoutCommand.GradeInput(" VIP ", 150_000),
-                        new ReplaceSeatLayoutCommand.GradeInput("R", 110_000),
-                        new ReplaceSeatLayoutCommand.GradeInput("S", 80_000)),
+                        new ReplaceSeatLayoutCommand.SeatGradeInput(" VIP ", 150_000),
+                        new ReplaceSeatLayoutCommand.SeatGradeInput("R", 110_000),
+                        new ReplaceSeatLayoutCommand.SeatGradeInput("S", 80_000)),
                 List.of(
                         new ReplaceSeatLayoutCommand.SeatInput("A", "1", "1", "VIP"),
                         new ReplaceSeatLayoutCommand.SeatInput("A", "1", "2", "VIP"),
@@ -221,8 +221,8 @@ class OrganizerScheduleServiceTest {
     void rejectsInvalidGradesWithoutRepositoryLookup() {
         ReplaceSeatLayoutCommand duplicateGrade = new ReplaceSeatLayoutCommand(
                 List.of(
-                        new ReplaceSeatLayoutCommand.GradeInput("VIP", 150_000),
-                        new ReplaceSeatLayoutCommand.GradeInput(" VIP ", 120_000)),
+                        new ReplaceSeatLayoutCommand.SeatGradeInput("VIP", 150_000),
+                        new ReplaceSeatLayoutCommand.SeatGradeInput(" VIP ", 120_000)),
                 List.of(new ReplaceSeatLayoutCommand.SeatInput("A", "1", "1", "VIP")));
         assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(ORGANIZER_ID, SCHEDULE_ID, duplicateGrade))
                 .isInstanceOf(BusinessException.class)
@@ -230,7 +230,7 @@ class OrganizerScheduleServiceTest {
                 .isEqualTo(OrganizerErrorCode.INVALID_SEAT_GRADE_INPUT);
 
         ReplaceSeatLayoutCommand zeroPrice = new ReplaceSeatLayoutCommand(
-                List.of(new ReplaceSeatLayoutCommand.GradeInput("VIP", 0)),
+                List.of(new ReplaceSeatLayoutCommand.SeatGradeInput("VIP", 0)),
                 List.of(new ReplaceSeatLayoutCommand.SeatInput("A", "1", "1", "VIP")));
         assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(ORGANIZER_ID, SCHEDULE_ID, zeroPrice))
                 .isInstanceOf(BusinessException.class)
@@ -250,8 +250,8 @@ class OrganizerScheduleServiceTest {
     @Test
     @DisplayName("중복 좌석 좌표, 정의되지 않은 등급 참조, 빈 좌석 목록은 DB 조회 없이 INVALID_SEAT_INPUT 예외로 거절한다")
     void rejectsInvalidSeatsWithoutRepositoryLookup() {
-        List<ReplaceSeatLayoutCommand.GradeInput> validGrades =
-                List.of(new ReplaceSeatLayoutCommand.GradeInput("VIP", 150_000));
+        List<ReplaceSeatLayoutCommand.SeatGradeInput> validGrades =
+                List.of(new ReplaceSeatLayoutCommand.SeatGradeInput("VIP", 150_000));
 
         ReplaceSeatLayoutCommand duplicateSeat = new ReplaceSeatLayoutCommand(
                 validGrades,
@@ -282,8 +282,8 @@ class OrganizerScheduleServiceTest {
     @Test
     @DisplayName("등급 20개 초과 또는 좌석 20,000석 초과 요청은 DB 조회 없이 각각 400 예외로 거절한다")
     void rejectsSeatLayoutWhenGradeOrSeatLimitExceededWithoutRepositoryLookup() {
-        List<ReplaceSeatLayoutCommand.GradeInput> tooManyGrades = IntStream.rangeClosed(1, 21)
-                .mapToObj(i -> new ReplaceSeatLayoutCommand.GradeInput("GRADE-" + i, 100_000))
+        List<ReplaceSeatLayoutCommand.SeatGradeInput> tooManyGrades = IntStream.rangeClosed(1, 21)
+                .mapToObj(i -> new ReplaceSeatLayoutCommand.SeatGradeInput("GRADE-" + i, 100_000))
                 .toList();
         ReplaceSeatLayoutCommand gradeLimitExceeded = new ReplaceSeatLayoutCommand(
                 tooManyGrades, List.of(new ReplaceSeatLayoutCommand.SeatInput("A", "1", "1", "GRADE-1")));
@@ -294,8 +294,8 @@ class OrganizerScheduleServiceTest {
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_SEAT_GRADE_INPUT);
 
-        List<ReplaceSeatLayoutCommand.GradeInput> singleGrade =
-                List.of(new ReplaceSeatLayoutCommand.GradeInput("VIP", 150_000));
+        List<ReplaceSeatLayoutCommand.SeatGradeInput> singleGrade =
+                List.of(new ReplaceSeatLayoutCommand.SeatGradeInput("VIP", 150_000));
         List<ReplaceSeatLayoutCommand.SeatInput> tooManySeats = IntStream.rangeClosed(1, 20_001)
                 .mapToObj(i -> new ReplaceSeatLayoutCommand.SeatInput(
                         "A", String.valueOf((i - 1) / 100 + 1), String.valueOf((i - 1) % 100 + 1), "VIP"))
@@ -329,8 +329,8 @@ class OrganizerScheduleServiceTest {
         });
         given(seatRepository.saveAll(anyList())).willAnswer(invocation -> invocation.getArgument(0));
 
-        List<ReplaceSeatLayoutCommand.GradeInput> maxGrades = IntStream.rangeClosed(1, 20)
-                .mapToObj(i -> new ReplaceSeatLayoutCommand.GradeInput("GRADE-" + i, 50_000 + i * 1_000))
+        List<ReplaceSeatLayoutCommand.SeatGradeInput> maxGrades = IntStream.rangeClosed(1, 20)
+                .mapToObj(i -> new ReplaceSeatLayoutCommand.SeatGradeInput("GRADE-" + i, 50_000 + i * 1_000))
                 .toList();
         List<ReplaceSeatLayoutCommand.SeatInput> maxSeats = IntStream.rangeClosed(1, 20_000)
                 .mapToObj(i -> new ReplaceSeatLayoutCommand.SeatInput(
@@ -460,7 +460,7 @@ class OrganizerScheduleServiceTest {
 
     private ReplaceSeatLayoutCommand validSeatLayoutCommand() {
         return new ReplaceSeatLayoutCommand(
-                List.of(new ReplaceSeatLayoutCommand.GradeInput("VIP", 150_000)),
+                List.of(new ReplaceSeatLayoutCommand.SeatGradeInput("VIP", 150_000)),
                 List.of(new ReplaceSeatLayoutCommand.SeatInput("A", "1", "1", "VIP")));
     }
 }

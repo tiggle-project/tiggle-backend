@@ -1,6 +1,6 @@
 package com.tiggle.core.organizer.presentation;
 
-import com.tiggle.core.organizer.application.IssueImagePresignedUrlCommand;
+import com.tiggle.core.organizer.application.CreateImagePresignedUrlCommand;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -16,7 +16,7 @@ public record CreateImagePresignedUrlRequest(
         @NotNull(message = "이미지 파일 크기는 필수입니다.")
         Long fileSize) {
 
-    public IssueImagePresignedUrlCommand toCommand() {
-        return new IssueImagePresignedUrlCommand(contentType, fileSize);
+    public CreateImagePresignedUrlCommand toCommand() {
+        return new CreateImagePresignedUrlCommand(contentType, fileSize);
     }
 }

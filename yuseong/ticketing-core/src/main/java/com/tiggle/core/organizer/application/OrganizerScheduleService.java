@@ -135,7 +135,7 @@ public class OrganizerScheduleService {
         return new SeatLayoutSummary(scheduleId, seatsToSave.size(), gradeSummaries);
     }
 
-    private Map<String, Integer> validateAndNormalizeGrades(List<ReplaceSeatLayoutCommand.GradeInput> grades) {
+    private Map<String, Integer> validateAndNormalizeGrades(List<ReplaceSeatLayoutCommand.SeatGradeInput> grades) {
         if (grades.isEmpty()) {
             throw new BusinessException(OrganizerErrorCode.INVALID_SEAT_GRADE_INPUT, "좌석 등급 목록은 비어 있을 수 없습니다.");
         }
@@ -146,7 +146,7 @@ public class OrganizerScheduleService {
         }
 
         Map<String, Integer> normalized = new LinkedHashMap<>();
-        for (ReplaceSeatLayoutCommand.GradeInput grade : grades) {
+        for (ReplaceSeatLayoutCommand.SeatGradeInput grade : grades) {
             String name = SeatGrade.normalizeName(grade.name());
             Integer price = SeatGrade.validatePrice(grade.price());
             if (normalized.putIfAbsent(name, price) != null) {

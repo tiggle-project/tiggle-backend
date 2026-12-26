@@ -32,7 +32,7 @@ public class OrganizerEventImageService {
     private final TransactionTemplate transactionTemplate;
 
     public PresignedImageUpload issuePresignedUrl(
-            Long organizerId, Long eventId, IssueImagePresignedUrlCommand command) {
+            Long organizerId, Long eventId, CreateImagePresignedUrlCommand command) {
         Objects.requireNonNull(organizerId, "organizerId must not be null");
         Objects.requireNonNull(eventId, "eventId must not be null");
         Objects.requireNonNull(command, "command must not be null");

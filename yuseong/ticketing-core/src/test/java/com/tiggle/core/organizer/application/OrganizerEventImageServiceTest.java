@@ -90,7 +90,7 @@ class OrganizerEventImageServiceTest {
                         Map.of("Content-Type", "image/png")));
 
         PresignedImageUpload result = organizerEventImageService.issuePresignedUrl(
-                ORGANIZER_ID, EVENT_ID, new IssueImagePresignedUrlCommand("image/png", 1024L));
+                ORGANIZER_ID, EVENT_ID, new CreateImagePresignedUrlCommand("image/png", 1024L));
 
         assertThat(result.uploadUrl()).isEqualTo("http://localhost:4566/tiggle-events/presigned");
         assertThat(result.objectKey()).startsWith("events/" + EVENT_ID + "/").endsWith(".png");
@@ -105,7 +105,7 @@ class OrganizerEventImageServiceTest {
         given(eventRepository.findById(EVENT_ID)).willReturn(Optional.of(event));
 
         assertThatThrownBy(() -> organizerEventImageService.issuePresignedUrl(
-                        ORGANIZER_ID, EVENT_ID, new IssueImagePresignedUrlCommand("image/gif", 1024L)))
+                        ORGANIZER_ID, EVENT_ID, new CreateImagePresignedUrlCommand("image/gif", 1024L)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_IMAGE_TYPE);
@@ -122,7 +122,7 @@ class OrganizerEventImageServiceTest {
         assertThatThrownBy(() -> organizerEventImageService.issuePresignedUrl(
                         ORGANIZER_ID,
                         EVENT_ID,
-                        new IssueImagePresignedUrlCommand("image/jpeg", EventImage.MAX_FILE_SIZE_BYTES + 1)))
+                        new CreateImagePresignedUrlCommand("image/jpeg", EventImage.MAX_FILE_SIZE_BYTES + 1)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_IMAGE_SIZE);
@@ -138,7 +138,7 @@ class OrganizerEventImageServiceTest {
         given(eventImageRepository.countByEventId(EVENT_ID)).willReturn(5L);
 
         assertThatThrownBy(() -> organizerEventImageService.issuePresignedUrl(
-                        ORGANIZER_ID, EVENT_ID, new IssueImagePresignedUrlCommand("image/webp", 2048L)))
+                        ORGANIZER_ID, EVENT_ID, new CreateImagePresignedUrlCommand("image/webp", 2048L)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.EVENT_IMAGE_LIMIT_EXCEEDED);
@@ -153,7 +153,7 @@ class OrganizerEventImageServiceTest {
         given(eventRepository.findById(EVENT_ID)).willReturn(Optional.of(event));
 
         assertThatThrownBy(() -> organizerEventImageService.issuePresignedUrl(
-                        OTHER_ORGANIZER_ID, EVENT_ID, new IssueImagePresignedUrlCommand("image/png", 1024L)))
+                        OTHER_ORGANIZER_ID, EVENT_ID, new CreateImagePresignedUrlCommand("image/png", 1024L)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.EVENT_FORBIDDEN);
@@ -167,7 +167,7 @@ class OrganizerEventImageServiceTest {
         given(eventRepository.findById(EVENT_ID)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> organizerEventImageService.issuePresignedUrl(
-                        ORGANIZER_ID, EVENT_ID, new IssueImagePresignedUrlCommand("image/png", 1024L)))
+                        ORGANIZER_ID, EVENT_ID, new CreateImagePresignedUrlCommand("image/png", 1024L)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.EVENT_NOT_FOUND);

@@ -30,8 +30,8 @@ public record ReplaceSeatLayoutRequest(
         List<@NotNull(message = "좌석 항목은 비어 있을 수 없습니다.") @Valid SeatItem> seats) {
 
     public ReplaceSeatLayoutCommand toCommand() {
-        List<ReplaceSeatLayoutCommand.GradeInput> gradeInputs = grades.stream()
-                .map(item -> new ReplaceSeatLayoutCommand.GradeInput(item.name(), item.price()))
+        List<ReplaceSeatLayoutCommand.SeatGradeInput> gradeInputs = grades.stream()
+                .map(item -> new ReplaceSeatLayoutCommand.SeatGradeInput(item.name(), item.price()))
                 .toList();
         List<ReplaceSeatLayoutCommand.SeatInput> seatInputs = seats.stream()
                 .map(item -> new ReplaceSeatLayoutCommand.SeatInput(
