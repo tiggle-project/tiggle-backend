@@ -20,7 +20,10 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
-/** Access Token과 Refresh Token 발급, 회전 재발급, 로그아웃 및 탈퇴 시 전체 세션 무효화를 조합하는 애플리케이션 서비스입니다. */
+/**
+ * Access Token과 Refresh Token 발급, 회전 재발급, 로그아웃 및 탈퇴 시 전체 세션 무효화를 조합하는 애플리케이션 서비스입니다.
+ * Redis 세션 조작과 단건 회원 상태 조회가 섞여 있어 DB 커넥션을 불필요하게 점유하지 않도록 클래스 수준 트랜잭션을 두지 않습니다.
+ */
 @Slf4j
 @Service
 @RequiredArgsConstructor

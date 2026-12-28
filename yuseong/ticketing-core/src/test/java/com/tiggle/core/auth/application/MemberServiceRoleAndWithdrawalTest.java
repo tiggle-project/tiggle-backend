@@ -71,9 +71,9 @@ class MemberServiceRoleAndWithdrawalTest {
         Member buyer = createBuyer(10L);
         given(memberRepository.findById(10L)).willReturn(Optional.of(buyer));
 
-        Member updated = memberService.updateMemberRole(10L, AssignableRole.ORGANIZER);
+        MemberRoleResult updated = memberService.updateMemberRole(10L, AssignableRole.ORGANIZER);
 
-        assertThat(updated.getRole()).isEqualTo(Role.ORGANIZER);
+        assertThat(updated.role()).isEqualTo(Role.ORGANIZER);
     }
 
     @Test
@@ -83,9 +83,9 @@ class MemberServiceRoleAndWithdrawalTest {
         organizer.grantOrganizer();
         given(memberRepository.findById(11L)).willReturn(Optional.of(organizer));
 
-        Member updated = memberService.updateMemberRole(11L, AssignableRole.BUYER);
+        MemberRoleResult updated = memberService.updateMemberRole(11L, AssignableRole.BUYER);
 
-        assertThat(updated.getRole()).isEqualTo(Role.BUYER);
+        assertThat(updated.role()).isEqualTo(Role.BUYER);
     }
 
     @Test
@@ -95,9 +95,9 @@ class MemberServiceRoleAndWithdrawalTest {
         organizer.grantOrganizer();
         given(memberRepository.findById(12L)).willReturn(Optional.of(organizer));
 
-        Member updated = memberService.updateMemberRole(12L, AssignableRole.ORGANIZER);
+        MemberRoleResult updated = memberService.updateMemberRole(12L, AssignableRole.ORGANIZER);
 
-        assertThat(updated.getRole()).isEqualTo(Role.ORGANIZER);
+        assertThat(updated.role()).isEqualTo(Role.ORGANIZER);
     }
 
     @Test

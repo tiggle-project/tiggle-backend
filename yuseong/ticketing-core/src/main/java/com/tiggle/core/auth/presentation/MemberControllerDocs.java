@@ -18,7 +18,7 @@ public interface MemberControllerDocs {
         @ApiResponse(responseCode = "401", description = "인증 실패 또는 유효하지 않은 토큰"),
         @ApiResponse(responseCode = "404", description = "활성 회원을 찾을 수 없음")
     })
-    MemberMeResponse getMyInfo(@Parameter(hidden = true) AuthenticatedMember authenticatedMember);
+    MemberMeResponse getMyInfo(@Parameter(hidden = true) Long memberId);
 
     @Operation(summary = "회원 탈퇴", description = "현재 인증된 회원을 논리 삭제하고 모든 Refresh 세션과 현재 Access Token을 무효화합니다.")
     @ApiResponses({

@@ -20,6 +20,7 @@ import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -54,16 +55,16 @@ class MemberServiceSocialLoginTest {
         when(memberRepository.findActiveByProviderAndProviderId(SocialProvider.GOOGLE, "google-1"))
                 .thenReturn(Optional.of(existing));
 
-        Member result = memberService.findOrRegisterSocialMember(SocialMemberProfile.builder()
+        MemberInfo result = memberService.findOrRegisterSocialMember(SocialMemberProfile.builder()
                 .provider(SocialProvider.GOOGLE)
                 .providerId("google-1")
                 .email("new@example.com")
                 .name("변경된이름")
                 .build());
 
-        assertThat(result).isSameAs(existing);
-        assertThat(result.getEmail()).isEqualTo("old@example.com");
-        assertThat(result.getName()).isEqualTo("기존이름");
+        assertThat(result.email()).isEqualTo("old@example.com");
+        assertThat(result.name()).isEqualTo("기존이름");
+        assertThat(result.role()).isEqualTo(Role.BUYER);
         verify(memberRepository, never()).saveAndFlush(any());
     }
 
@@ -74,19 +75,24 @@ class MemberServiceSocialLoginTest {
                 .thenReturn(Optional.empty());
         when(memberRepository.saveAndFlush(any(Member.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
-        Member result = memberService.findOrRegisterSocialMember(SocialMemberProfile.builder()
+        MemberInfo result = memberService.findOrRegisterSocialMember(SocialMemberProfile.builder()
                 .provider(SocialProvider.GOOGLE)
                 .providerId("google-2")
                 .email("buyer@example.com")
                 .name("신규회원")
                 .build());
 
-        assertThat(result.getProvider()).isEqualTo(SocialProvider.GOOGLE);
-        assertThat(result.getProviderId()).isEqualTo("google-2");
-        assertThat(result.getEmail()).isEqualTo("buyer@example.com");
-        assertThat(result.getName()).isEqualTo("신규회원");
-        assertThat(result.getRole()).isEqualTo(Role.BUYER);
-        verify(memberRepository).saveAndFlush(any(Member.class));
+        ArgumentCaptor<Member> savedCaptor = ArgumentCaptor.forClass(Member.class);
+        verify(memberRepository).saveAndFlush(savedCaptor.capture());
+        Member saved = savedCaptor.getValue();
+        assertThat(saved.getProvider()).isEqualTo(SocialProvider.GOOGLE);
+        assertThat(saved.getProviderId()).isEqualTo("google-2");
+        assertThat(saved.getEmail()).isEqualTo("buyer@example.com");
+        assertThat(saved.getName()).isEqualTo("신규회원");
+        assertThat(saved.getRole()).isEqualTo(Role.BUYER);
+        assertThat(result.email()).isEqualTo("buyer@example.com");
+        assertThat(result.name()).isEqualTo("신규회원");
+        assertThat(result.role()).isEqualTo(Role.BUYER);
     }
 
     @Test
@@ -104,14 +110,16 @@ class MemberServiceSocialLoginTest {
         when(memberRepository.saveAndFlush(any(Member.class)))
                 .thenThrow(new DataIntegrityViolationException("duplicate key value violates unique constraint"));
 
-        Member result = memberService.findOrRegisterSocialMember(SocialMemberProfile.builder()
+        MemberInfo result = memberService.findOrRegisterSocialMember(SocialMemberProfile.builder()
                 .provider(SocialProvider.GOOGLE)
                 .providerId("google-race")
                 .email("race@example.com")
                 .name("동시가입회원")
                 .build());
 
-        assertThat(result).isSameAs(concurrentlyCreated);
+        assertThat(result.email()).isEqualTo("race@example.com");
+        assertThat(result.name()).isEqualTo("동시가입회원");
+        assertThat(result.role()).isEqualTo(Role.BUYER);
     }
 
     @Test

@@ -48,22 +48,24 @@ public class MemberService {
     }
 
     @Transactional(readOnly = true)
-    public Member getMyInfo(Long memberId) {
+    public MemberInfo getMyInfo(Long memberId) {
         return memberRepository
                 .findById(memberId)
                 .filter(member -> member.getStatus() == MemberStatus.ACTIVE)
+                .map(MemberInfo::from)
                 .orElseThrow(() -> new BusinessException(AuthErrorCode.MEMBER_NOT_FOUND));
     }
 
-    public Member findOrRegisterSocialMember(SocialMemberProfile profile) {
+    public MemberInfo findOrRegisterSocialMember(SocialMemberProfile profile) {
         Objects.requireNonNull(profile, "profile must not be null");
-        return memberRepository
+        Member member = memberRepository
                 .findActiveByProviderAndProviderId(profile.provider(), profile.providerId())
                 .orElseGet(() -> registerSocialMember(profile));
+        return MemberInfo.from(member);
     }
 
     @Transactional
-    public Member updateMemberRole(Long memberId, AssignableRole targetRole) {
+    public MemberRoleResult updateMemberRole(Long memberId, AssignableRole targetRole) {
         Objects.requireNonNull(memberId, "memberId must not be null");
         Objects.requireNonNull(targetRole, "targetRole must not be null");
 
@@ -78,7 +80,7 @@ public class MemberService {
         }
 
         log.info("회원 권한을 변경했습니다. memberId={}, role={}", memberId, member.getRole());
-        return member;
+        return MemberRoleResult.from(member);
     }
 
     public void withdrawMe(AuthenticatedMember authenticatedMember) {
