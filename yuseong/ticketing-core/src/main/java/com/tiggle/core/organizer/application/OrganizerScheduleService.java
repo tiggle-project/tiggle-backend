@@ -38,10 +38,10 @@ public class OrganizerScheduleService {
     private final Clock clock;
 
     @Transactional
-    public EventSchedule createSchedule(Long organizerId, Long eventId, CreateScheduleCommand command) {
-        Objects.requireNonNull(organizerId, "organizerId must not be null");
-        Objects.requireNonNull(eventId, "eventId must not be null");
+    public ScheduleResult createSchedule(CreateScheduleCommand command) {
         Objects.requireNonNull(command, "command must not be null");
+        Long organizerId = Objects.requireNonNull(command.organizerId(), "organizerId must not be null");
+        Long eventId = Objects.requireNonNull(command.eventId(), "eventId must not be null");
 
         Event event = eventRepository
                 .findById(eventId)
@@ -63,14 +63,14 @@ public class OrganizerScheduleService {
                 saved.getEventId(),
                 organizerId,
                 saved.getPerformanceAt());
-        return saved;
+        return ScheduleResult.from(saved);
     }
 
     @Transactional
-    public SeatLayoutSummary replaceSeatLayout(Long organizerId, Long scheduleId, ReplaceSeatLayoutCommand command) {
-        Objects.requireNonNull(organizerId, "organizerId must not be null");
-        Objects.requireNonNull(scheduleId, "scheduleId must not be null");
+    public SeatLayoutSummary replaceSeatLayout(ReplaceSeatLayoutCommand command) {
         Objects.requireNonNull(command, "command must not be null");
+        Long organizerId = Objects.requireNonNull(command.organizerId(), "organizerId must not be null");
+        Long scheduleId = Objects.requireNonNull(command.scheduleId(), "scheduleId must not be null");
 
         Map<String, Integer> normalizedGrades = validateAndNormalizeGrades(command.grades());
         List<NormalizedSeat> normalizedSeats = validateAndNormalizeSeats(command.seats(), normalizedGrades.keySet());

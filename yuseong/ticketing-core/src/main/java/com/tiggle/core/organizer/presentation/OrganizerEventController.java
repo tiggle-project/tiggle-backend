@@ -2,13 +2,12 @@ package com.tiggle.core.organizer.presentation;
 
 import com.tiggle.core.auth.api.CurrentMemberId;
 import com.tiggle.core.common.dto.PageResponse;
+import com.tiggle.core.organizer.application.EventResult;
 import com.tiggle.core.organizer.application.OrganizerEventCommandService;
 import com.tiggle.core.organizer.application.OrganizerEventQueryService;
 import com.tiggle.core.organizer.application.OrganizerEventSummary;
-import com.tiggle.core.organizer.domain.Event;
 import jakarta.validation.Valid;
 import java.net.URI;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -38,24 +37,15 @@ public class OrganizerEventController implements OrganizerEventControllerDocs {
             @RequestParam(required = false) String sort) {
         PageResponse<OrganizerEventSummary> summaries =
                 organizerEventQueryService.getMyEvents(organizerId, page, size, sort);
-        List<OrganizerEventSummaryResponse> items = summaries.items().stream()
-                .map(OrganizerEventSummaryResponse::from)
-                .toList();
-        return new PageResponse<>(
-                items,
-                summaries.page(),
-                summaries.size(),
-                summaries.totalElements(),
-                summaries.totalPages(),
-                summaries.hasNext());
+        return summaries.map(OrganizerEventSummaryResponse::from);
     }
 
     @Override
     @PostMapping
     public ResponseEntity<EventResponse> createEvent(
             @CurrentMemberId Long organizerId, @Valid @RequestBody CreateEventRequest request) {
-        Event created = organizerEventCommandService.createEvent(organizerId, request.toCommand());
-        return ResponseEntity.created(URI.create("/api/v1/events/" + created.getId()))
+        EventResult created = organizerEventCommandService.createEvent(request.toCommand(organizerId));
+        return ResponseEntity.created(URI.create("/api/v1/events/" + created.id()))
                 .body(EventResponse.from(created));
     }
 
@@ -65,7 +55,7 @@ public class OrganizerEventController implements OrganizerEventControllerDocs {
             @CurrentMemberId Long organizerId,
             @PathVariable Long eventId,
             @Valid @RequestBody UpdateEventRequest request) {
-        Event updated = organizerEventCommandService.updateEvent(organizerId, eventId, request.toCommand());
+        EventResult updated = organizerEventCommandService.updateEvent(request.toCommand(organizerId, eventId));
         return EventResponse.from(updated);
     }
 }

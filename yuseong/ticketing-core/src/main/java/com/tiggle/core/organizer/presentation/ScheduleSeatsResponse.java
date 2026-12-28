@@ -6,6 +6,7 @@ import com.tiggle.core.organizer.domain.SeatStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import lombok.Builder;
 
 /** 회차 좌석 조회 응답 DTO입니다. */
@@ -39,6 +40,7 @@ public record ScheduleSeatsResponse(
     }
 
     public static ScheduleSeatsResponse from(ScheduleSeats scheduleSeats) {
+        Objects.requireNonNull(scheduleSeats, "scheduleSeats must not be null");
         List<SeatGradeResponse> gradeResponses =
                 scheduleSeats.grades().stream().map(SeatGradeResponse::from).toList();
         List<SeatResponse> seatResponses =
@@ -74,6 +76,7 @@ public record ScheduleSeatsResponse(
             long availableSeatCount) {
 
         public static SeatGradeResponse from(ScheduleSeats.SeatGradeSummary summary) {
+            Objects.requireNonNull(summary, "summary must not be null");
             return SeatGradeResponse.builder()
                     .id(summary.id())
                     .name(summary.name())
@@ -102,6 +105,7 @@ public record ScheduleSeatsResponse(
             SeatStatus status) {
 
         public static SeatResponse from(ScheduleSeats.SeatSummary summary) {
+            Objects.requireNonNull(summary, "summary must not be null");
             return SeatResponse.builder()
                     .id(summary.id())
                     .seatGradeId(summary.seatGradeId())

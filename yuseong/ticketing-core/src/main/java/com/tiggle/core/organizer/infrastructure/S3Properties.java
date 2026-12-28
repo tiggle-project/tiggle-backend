@@ -2,9 +2,11 @@ package com.tiggle.core.organizer.infrastructure;
 
 import java.net.URI;
 import java.time.Duration;
+import lombok.Builder;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 /** 행사 이미지 S3 Presigned URL 발급과 객체 검증에 사용하는 AWS S3 설정을 보관합니다. */
+@Builder
 @ConfigurationProperties(prefix = "tiggle.storage.s3")
 public record S3Properties(
         String bucket,

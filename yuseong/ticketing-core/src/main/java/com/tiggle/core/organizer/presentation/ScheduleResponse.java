@@ -1,9 +1,10 @@
 package com.tiggle.core.organizer.presentation;
 
-import com.tiggle.core.organizer.domain.EventSchedule;
+import com.tiggle.core.organizer.application.ScheduleResult;
 import com.tiggle.core.organizer.domain.ScheduleStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.util.Objects;
 import lombok.Builder;
 
 /** 회차 정보를 반환하는 응답 DTO입니다. */
@@ -28,16 +29,17 @@ public record ScheduleResponse(
         @Schema(description = "생성 시각 (UTC)") Instant createdAt,
         @Schema(description = "수정 시각 (UTC)") Instant updatedAt) {
 
-    public static ScheduleResponse from(EventSchedule schedule) {
+    public static ScheduleResponse from(ScheduleResult schedule) {
+        Objects.requireNonNull(schedule, "schedule must not be null");
         return ScheduleResponse.builder()
-                .id(schedule.getId())
-                .eventId(schedule.getEventId())
-                .performanceAt(schedule.getPerformanceAt())
-                .salesOpenAt(schedule.getSalesOpenAt())
-                .salesCloseAt(schedule.getSalesCloseAt())
-                .status(schedule.getStatus())
-                .createdAt(schedule.getCreatedAt())
-                .updatedAt(schedule.getUpdatedAt())
+                .id(schedule.id())
+                .eventId(schedule.eventId())
+                .performanceAt(schedule.performanceAt())
+                .salesOpenAt(schedule.salesOpenAt())
+                .salesCloseAt(schedule.salesCloseAt())
+                .status(schedule.status())
+                .createdAt(schedule.createdAt())
+                .updatedAt(schedule.updatedAt())
                 .build();
     }
 }

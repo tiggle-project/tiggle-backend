@@ -1,6 +1,6 @@
 package com.tiggle.core.organizer.presentation;
 
-import com.tiggle.core.organizer.domain.Event;
+import com.tiggle.core.organizer.application.EventResult;
 import com.tiggle.core.organizer.domain.EventCategory;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
@@ -33,17 +33,17 @@ public record EventResponse(
         @Schema(description = "수정 시각 (UTC)", example = "2026-11-30T01:20:00Z")
         Instant updatedAt) {
 
-    public static EventResponse from(Event event) {
+    public static EventResponse from(EventResult event) {
         Objects.requireNonNull(event, "event must not be null");
         return EventResponse.builder()
-                .id(event.getId())
-                .organizerId(event.getOrganizerId())
-                .title(event.getTitle())
-                .description(event.getDescription())
-                .venue(event.getVenue())
-                .category(event.getCategory())
-                .createdAt(event.getCreatedAt())
-                .updatedAt(event.getUpdatedAt())
+                .id(event.id())
+                .organizerId(event.organizerId())
+                .title(event.title())
+                .description(event.description())
+                .venue(event.venue())
+                .category(event.category())
+                .createdAt(event.createdAt())
+                .updatedAt(event.updatedAt())
                 .build();
     }
 }

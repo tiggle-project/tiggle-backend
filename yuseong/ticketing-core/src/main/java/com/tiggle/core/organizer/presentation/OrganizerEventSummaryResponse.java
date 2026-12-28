@@ -6,6 +6,7 @@ import com.tiggle.core.organizer.domain.ScheduleStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import lombok.Builder;
 
 /** 주최자 내 행사 목록 조회 응답 DTO입니다. */
@@ -36,6 +37,7 @@ public record OrganizerEventSummaryResponse(
     }
 
     public static OrganizerEventSummaryResponse from(OrganizerEventSummary summary) {
+        Objects.requireNonNull(summary, "summary must not be null");
         List<ScheduleSalesResponse> scheduleResponses =
                 summary.schedules().stream().map(ScheduleSalesResponse::from).toList();
         return OrganizerEventSummaryResponse.builder()
@@ -72,6 +74,7 @@ public record OrganizerEventSummaryResponse(
             @Schema(description = "판매 좌석 수", example = "35") long soldSeatCount) {
 
         public static ScheduleSalesResponse from(OrganizerEventSummary.ScheduleSalesSummary summary) {
+            Objects.requireNonNull(summary, "summary must not be null");
             return ScheduleSalesResponse.builder()
                     .id(summary.id())
                     .performanceAt(summary.performanceAt())

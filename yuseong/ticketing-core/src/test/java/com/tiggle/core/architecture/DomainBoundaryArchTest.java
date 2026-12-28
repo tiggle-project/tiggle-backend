@@ -14,6 +14,7 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
+import jakarta.persistence.Entity;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.springframework.web.bind.annotation.RestController;
@@ -171,6 +172,18 @@ class DomainBoundaryArchTest {
                         .check(classes);
             }
         }
+    }
+
+    @ArchTest
+    @DisplayName("presentation 계층은 JPA 엔티티에 직접 의존하지 않는다")
+    void presentationLayerDoesNotDependOnJpaEntities(JavaClasses classes) {
+        noClasses()
+                .that()
+                .resideInAPackage("com.tiggle.core.*.presentation..")
+                .should()
+                .dependOnClassesThat()
+                .areAnnotatedWith(Entity.class)
+                .check(classes);
     }
 
     @ArchTest

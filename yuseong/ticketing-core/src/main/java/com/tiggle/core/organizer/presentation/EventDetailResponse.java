@@ -6,6 +6,7 @@ import com.tiggle.core.organizer.domain.ScheduleStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import lombok.Builder;
 
 /** 공개 행사 상세 조회 응답 DTO입니다. */
@@ -43,6 +44,7 @@ public record EventDetailResponse(
     }
 
     public static EventDetailResponse from(EventDetail detail) {
+        Objects.requireNonNull(detail, "detail must not be null");
         List<EventImageResponse> imageResponses =
                 detail.images().stream().map(EventImageResponse::from).toList();
         List<ScheduleDetailResponse> scheduleResponses =
@@ -69,6 +71,7 @@ public record EventDetailResponse(
             String url) {
 
         public static EventImageResponse from(EventDetail.EventImageDetail detail) {
+            Objects.requireNonNull(detail, "detail must not be null");
             return new EventImageResponse(detail.id(), detail.url());
         }
     }
@@ -101,6 +104,7 @@ public record EventDetailResponse(
         }
 
         public static ScheduleDetailResponse from(EventDetail.ScheduleDetail detail) {
+            Objects.requireNonNull(detail, "detail must not be null");
             List<SeatGradeDetailResponse> gradeResponses =
                     detail.grades().stream().map(SeatGradeDetailResponse::from).toList();
             return ScheduleDetailResponse.builder()
@@ -127,6 +131,7 @@ public record EventDetailResponse(
             @Schema(description = "등급 좌석 수", example = "40") long seatCount) {
 
         public static SeatGradeDetailResponse from(EventDetail.SeatGradeDetail detail) {
+            Objects.requireNonNull(detail, "detail must not be null");
             return new SeatGradeDetailResponse(detail.id(), detail.name(), detail.price(), detail.seatCount());
         }
     }

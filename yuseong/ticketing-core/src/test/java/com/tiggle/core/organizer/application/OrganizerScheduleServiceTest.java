@@ -78,16 +78,16 @@ class OrganizerScheduleServiceTest {
 
         Instant salesOpenAt = FIXED_NOW.plusSeconds(3600);
         Instant performanceAt = FIXED_NOW.plusSeconds(7200);
-        CreateScheduleCommand command = new CreateScheduleCommand(performanceAt, salesOpenAt, performanceAt);
+        CreateScheduleCommand command = createScheduleCommand(ORGANIZER_ID, performanceAt, salesOpenAt, performanceAt);
 
-        EventSchedule created = organizerScheduleService.createSchedule(ORGANIZER_ID, EVENT_ID, command);
+        ScheduleResult created = organizerScheduleService.createSchedule(command);
 
-        assertThat(created.getId()).isEqualTo(SCHEDULE_ID);
-        assertThat(created.getEventId()).isEqualTo(EVENT_ID);
-        assertThat(created.getSalesOpenAt()).isEqualTo(salesOpenAt);
-        assertThat(created.getSalesCloseAt()).isEqualTo(performanceAt);
-        assertThat(created.getPerformanceAt()).isEqualTo(performanceAt);
-        assertThat(created.getStatus()).isEqualTo(ScheduleStatus.SCHEDULED);
+        assertThat(created.id()).isEqualTo(SCHEDULE_ID);
+        assertThat(created.eventId()).isEqualTo(EVENT_ID);
+        assertThat(created.salesOpenAt()).isEqualTo(salesOpenAt);
+        assertThat(created.salesCloseAt()).isEqualTo(performanceAt);
+        assertThat(created.performanceAt()).isEqualTo(performanceAt);
+        assertThat(created.status()).isEqualTo(ScheduleStatus.SCHEDULED);
         verify(eventScheduleRepository).save(any(EventSchedule.class));
     }
 
@@ -96,10 +96,10 @@ class OrganizerScheduleServiceTest {
     void rejectsScheduleWhenSalesOpenAtIsNotAfterNow() {
         Event event = createPersistedEvent();
         given(eventRepository.findById(EVENT_ID)).willReturn(Optional.of(event));
-        CreateScheduleCommand command =
-                new CreateScheduleCommand(FIXED_NOW.plusSeconds(7200), FIXED_NOW, FIXED_NOW.plusSeconds(3600));
+        CreateScheduleCommand command = createScheduleCommand(
+                ORGANIZER_ID, FIXED_NOW.plusSeconds(7200), FIXED_NOW, FIXED_NOW.plusSeconds(3600));
 
-        assertThatThrownBy(() -> organizerScheduleService.createSchedule(ORGANIZER_ID, EVENT_ID, command))
+        assertThatThrownBy(() -> organizerScheduleService.createSchedule(command))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_SCHEDULE_TIME);
@@ -114,9 +114,9 @@ class OrganizerScheduleServiceTest {
         given(eventRepository.findById(EVENT_ID)).willReturn(Optional.of(event));
         Instant salesOpenAt = FIXED_NOW.plusSeconds(3600);
         CreateScheduleCommand command =
-                new CreateScheduleCommand(FIXED_NOW.plusSeconds(7200), salesOpenAt, salesOpenAt);
+                createScheduleCommand(ORGANIZER_ID, FIXED_NOW.plusSeconds(7200), salesOpenAt, salesOpenAt);
 
-        assertThatThrownBy(() -> organizerScheduleService.createSchedule(ORGANIZER_ID, EVENT_ID, command))
+        assertThatThrownBy(() -> organizerScheduleService.createSchedule(command))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_SCHEDULE_TIME);
@@ -129,10 +129,10 @@ class OrganizerScheduleServiceTest {
     void rejectsScheduleWhenSalesCloseAtIsAfterPerformanceAt() {
         Event event = createPersistedEvent();
         given(eventRepository.findById(EVENT_ID)).willReturn(Optional.of(event));
-        CreateScheduleCommand command = new CreateScheduleCommand(
-                FIXED_NOW.plusSeconds(7200), FIXED_NOW.plusSeconds(3600), FIXED_NOW.plusSeconds(7201));
+        CreateScheduleCommand command = createScheduleCommand(
+                ORGANIZER_ID, FIXED_NOW.plusSeconds(7200), FIXED_NOW.plusSeconds(3600), FIXED_NOW.plusSeconds(7201));
 
-        assertThatThrownBy(() -> organizerScheduleService.createSchedule(ORGANIZER_ID, EVENT_ID, command))
+        assertThatThrownBy(() -> organizerScheduleService.createSchedule(command))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_SCHEDULE_TIME);
@@ -144,10 +144,10 @@ class OrganizerScheduleServiceTest {
     @DisplayName("존재하지 않는 행사에 회차를 등록하면 EVENT_NOT_FOUND 예외를 던진다")
     void rejectsScheduleWhenEventDoesNotExist() {
         given(eventRepository.findById(EVENT_ID)).willReturn(Optional.empty());
-        CreateScheduleCommand command = new CreateScheduleCommand(
-                FIXED_NOW.plusSeconds(10800), FIXED_NOW.plusSeconds(3600), FIXED_NOW.plusSeconds(7200));
+        CreateScheduleCommand command = createScheduleCommand(
+                ORGANIZER_ID, FIXED_NOW.plusSeconds(10800), FIXED_NOW.plusSeconds(3600), FIXED_NOW.plusSeconds(7200));
 
-        assertThatThrownBy(() -> organizerScheduleService.createSchedule(ORGANIZER_ID, EVENT_ID, command))
+        assertThatThrownBy(() -> organizerScheduleService.createSchedule(command))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.EVENT_NOT_FOUND);
@@ -160,10 +160,13 @@ class OrganizerScheduleServiceTest {
     void rejectsScheduleByOtherOrganizer() {
         Event event = createPersistedEvent();
         given(eventRepository.findById(EVENT_ID)).willReturn(Optional.of(event));
-        CreateScheduleCommand command = new CreateScheduleCommand(
-                FIXED_NOW.plusSeconds(10800), FIXED_NOW.plusSeconds(3600), FIXED_NOW.plusSeconds(7200));
+        CreateScheduleCommand command = createScheduleCommand(
+                OTHER_ORGANIZER_ID,
+                FIXED_NOW.plusSeconds(10800),
+                FIXED_NOW.plusSeconds(3600),
+                FIXED_NOW.plusSeconds(7200));
 
-        assertThatThrownBy(() -> organizerScheduleService.createSchedule(OTHER_ORGANIZER_ID, EVENT_ID, command))
+        assertThatThrownBy(() -> organizerScheduleService.createSchedule(command))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.EVENT_FORBIDDEN);
@@ -189,7 +192,8 @@ class OrganizerScheduleServiceTest {
         });
         given(seatRepository.saveAll(anyList())).willAnswer(invocation -> invocation.getArgument(0));
 
-        ReplaceSeatLayoutCommand command = new ReplaceSeatLayoutCommand(
+        ReplaceSeatLayoutCommand command = replaceSeatLayoutCommand(
+                ORGANIZER_ID,
                 List.of(
                         new ReplaceSeatLayoutCommand.SeatGradeInput(" VIP ", 150_000),
                         new ReplaceSeatLayoutCommand.SeatGradeInput("R", 110_000),
@@ -199,7 +203,7 @@ class OrganizerScheduleServiceTest {
                         new ReplaceSeatLayoutCommand.SeatInput("A", "1", "2", "VIP"),
                         new ReplaceSeatLayoutCommand.SeatInput("B", "2", "1", "R")));
 
-        SeatLayoutSummary summary = organizerScheduleService.replaceSeatLayout(ORGANIZER_ID, SCHEDULE_ID, command);
+        SeatLayoutSummary summary = organizerScheduleService.replaceSeatLayout(command);
 
         assertThat(summary.scheduleId()).isEqualTo(SCHEDULE_ID);
         assertThat(summary.totalSeatCount()).isEqualTo(3);
@@ -219,27 +223,29 @@ class OrganizerScheduleServiceTest {
     @Test
     @DisplayName("중복 등급명(공백 제거 기준), 0 이하 가격, 빈 등급 목록은 DB 조회 없이 INVALID_SEAT_GRADE_INPUT 예외로 거절한다")
     void rejectsInvalidGradesWithoutRepositoryLookup() {
-        ReplaceSeatLayoutCommand duplicateGrade = new ReplaceSeatLayoutCommand(
+        ReplaceSeatLayoutCommand duplicateGrade = replaceSeatLayoutCommand(
+                ORGANIZER_ID,
                 List.of(
                         new ReplaceSeatLayoutCommand.SeatGradeInput("VIP", 150_000),
                         new ReplaceSeatLayoutCommand.SeatGradeInput(" VIP ", 120_000)),
                 List.of(new ReplaceSeatLayoutCommand.SeatInput("A", "1", "1", "VIP")));
-        assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(ORGANIZER_ID, SCHEDULE_ID, duplicateGrade))
+        assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(duplicateGrade))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_SEAT_GRADE_INPUT);
 
-        ReplaceSeatLayoutCommand zeroPrice = new ReplaceSeatLayoutCommand(
+        ReplaceSeatLayoutCommand zeroPrice = replaceSeatLayoutCommand(
+                ORGANIZER_ID,
                 List.of(new ReplaceSeatLayoutCommand.SeatGradeInput("VIP", 0)),
                 List.of(new ReplaceSeatLayoutCommand.SeatInput("A", "1", "1", "VIP")));
-        assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(ORGANIZER_ID, SCHEDULE_ID, zeroPrice))
+        assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(zeroPrice))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_SEAT_GRADE_INPUT);
 
-        ReplaceSeatLayoutCommand emptyGrades = new ReplaceSeatLayoutCommand(
-                List.of(), List.of(new ReplaceSeatLayoutCommand.SeatInput("A", "1", "1", "VIP")));
-        assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(ORGANIZER_ID, SCHEDULE_ID, emptyGrades))
+        ReplaceSeatLayoutCommand emptyGrades = replaceSeatLayoutCommand(
+                ORGANIZER_ID, List.of(), List.of(new ReplaceSeatLayoutCommand.SeatInput("A", "1", "1", "VIP")));
+        assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(emptyGrades))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_SEAT_GRADE_INPUT);
@@ -253,25 +259,26 @@ class OrganizerScheduleServiceTest {
         List<ReplaceSeatLayoutCommand.SeatGradeInput> validGrades =
                 List.of(new ReplaceSeatLayoutCommand.SeatGradeInput("VIP", 150_000));
 
-        ReplaceSeatLayoutCommand duplicateSeat = new ReplaceSeatLayoutCommand(
+        ReplaceSeatLayoutCommand duplicateSeat = replaceSeatLayoutCommand(
+                ORGANIZER_ID,
                 validGrades,
                 List.of(
                         new ReplaceSeatLayoutCommand.SeatInput("A", "1", "1", "VIP"),
                         new ReplaceSeatLayoutCommand.SeatInput(" A ", "1", " 1", "VIP")));
-        assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(ORGANIZER_ID, SCHEDULE_ID, duplicateSeat))
+        assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(duplicateSeat))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_SEAT_INPUT);
 
-        ReplaceSeatLayoutCommand unknownGrade = new ReplaceSeatLayoutCommand(
-                validGrades, List.of(new ReplaceSeatLayoutCommand.SeatInput("A", "1", "1", "R")));
-        assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(ORGANIZER_ID, SCHEDULE_ID, unknownGrade))
+        ReplaceSeatLayoutCommand unknownGrade = replaceSeatLayoutCommand(
+                ORGANIZER_ID, validGrades, List.of(new ReplaceSeatLayoutCommand.SeatInput("A", "1", "1", "R")));
+        assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(unknownGrade))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_SEAT_INPUT);
 
-        ReplaceSeatLayoutCommand emptySeats = new ReplaceSeatLayoutCommand(validGrades, List.of());
-        assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(ORGANIZER_ID, SCHEDULE_ID, emptySeats))
+        ReplaceSeatLayoutCommand emptySeats = replaceSeatLayoutCommand(ORGANIZER_ID, validGrades, List.of());
+        assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(emptySeats))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_SEAT_INPUT);
@@ -285,11 +292,10 @@ class OrganizerScheduleServiceTest {
         List<ReplaceSeatLayoutCommand.SeatGradeInput> tooManyGrades = IntStream.rangeClosed(1, 21)
                 .mapToObj(i -> new ReplaceSeatLayoutCommand.SeatGradeInput("GRADE-" + i, 100_000))
                 .toList();
-        ReplaceSeatLayoutCommand gradeLimitExceeded = new ReplaceSeatLayoutCommand(
-                tooManyGrades, List.of(new ReplaceSeatLayoutCommand.SeatInput("A", "1", "1", "GRADE-1")));
+        ReplaceSeatLayoutCommand gradeLimitExceeded = replaceSeatLayoutCommand(
+                ORGANIZER_ID, tooManyGrades, List.of(new ReplaceSeatLayoutCommand.SeatInput("A", "1", "1", "GRADE-1")));
 
-        assertThatThrownBy(
-                        () -> organizerScheduleService.replaceSeatLayout(ORGANIZER_ID, SCHEDULE_ID, gradeLimitExceeded))
+        assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(gradeLimitExceeded))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_SEAT_GRADE_INPUT);
@@ -300,10 +306,9 @@ class OrganizerScheduleServiceTest {
                 .mapToObj(i -> new ReplaceSeatLayoutCommand.SeatInput(
                         "A", String.valueOf((i - 1) / 100 + 1), String.valueOf((i - 1) % 100 + 1), "VIP"))
                 .toList();
-        ReplaceSeatLayoutCommand seatLimitExceeded = new ReplaceSeatLayoutCommand(singleGrade, tooManySeats);
+        ReplaceSeatLayoutCommand seatLimitExceeded = replaceSeatLayoutCommand(ORGANIZER_ID, singleGrade, tooManySeats);
 
-        assertThatThrownBy(
-                        () -> organizerScheduleService.replaceSeatLayout(ORGANIZER_ID, SCHEDULE_ID, seatLimitExceeded))
+        assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(seatLimitExceeded))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_SEAT_INPUT);
@@ -339,9 +344,9 @@ class OrganizerScheduleServiceTest {
                         String.valueOf((i - 1) % 100 + 1),
                         "GRADE-" + ((i - 1) % 20 + 1)))
                 .toList();
-        ReplaceSeatLayoutCommand command = new ReplaceSeatLayoutCommand(maxGrades, maxSeats);
+        ReplaceSeatLayoutCommand command = replaceSeatLayoutCommand(ORGANIZER_ID, maxGrades, maxSeats);
 
-        SeatLayoutSummary summary = organizerScheduleService.replaceSeatLayout(ORGANIZER_ID, SCHEDULE_ID, command);
+        SeatLayoutSummary summary = organizerScheduleService.replaceSeatLayout(command);
 
         assertThat(summary.scheduleId()).isEqualTo(SCHEDULE_ID);
         assertThat(summary.totalSeatCount()).isEqualTo(20_000);
@@ -356,7 +361,7 @@ class OrganizerScheduleServiceTest {
     @DisplayName("OPEN 또는 CLOSED 상태의 회차에 좌석 일괄 등록을 시도하면 SEAT_LAYOUT_NOT_MODIFIABLE 예외로 거절한다")
     void rejectsSeatLayoutReplacementWhenScheduleIsOpenOrClosed() {
         Event event = createPersistedEvent();
-        ReplaceSeatLayoutCommand command = validSeatLayoutCommand();
+        ReplaceSeatLayoutCommand command = validSeatLayoutCommand(ORGANIZER_ID);
 
         EventSchedule openSchedule = createPersistedSchedule();
         openSchedule.open();
@@ -364,7 +369,7 @@ class OrganizerScheduleServiceTest {
                 .willReturn(Optional.of(openSchedule));
         given(eventRepository.findById(EVENT_ID)).willReturn(Optional.of(event));
 
-        assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(ORGANIZER_ID, SCHEDULE_ID, command))
+        assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(command))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.SEAT_LAYOUT_NOT_MODIFIABLE);
@@ -374,7 +379,7 @@ class OrganizerScheduleServiceTest {
         given(eventScheduleRepository.findByIdWithOptimisticForceIncrement(SCHEDULE_ID))
                 .willReturn(Optional.of(closedSchedule));
 
-        assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(ORGANIZER_ID, SCHEDULE_ID, command))
+        assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(command))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.SEAT_LAYOUT_NOT_MODIFIABLE);
@@ -399,8 +404,7 @@ class OrganizerScheduleServiceTest {
                 .willReturn(Optional.of(dueSchedule));
         given(eventRepository.findById(EVENT_ID)).willReturn(Optional.of(event));
 
-        assertThatThrownBy(() ->
-                        organizerScheduleService.replaceSeatLayout(ORGANIZER_ID, SCHEDULE_ID, validSeatLayoutCommand()))
+        assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(validSeatLayoutCommand(ORGANIZER_ID)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.SEAT_LAYOUT_NOT_MODIFIABLE);
@@ -411,11 +415,9 @@ class OrganizerScheduleServiceTest {
     @Test
     @DisplayName("존재하지 않는 회차나 타 주최자의 회차에 좌석 일괄 등록을 시도하면 각각 404, 403 예외를 던진다")
     void rejectsSeatLayoutReplacementWhenScheduleNotFoundOrForbidden() {
-        ReplaceSeatLayoutCommand command = validSeatLayoutCommand();
-
         given(eventScheduleRepository.findByIdWithOptimisticForceIncrement(SCHEDULE_ID))
                 .willReturn(Optional.empty());
-        assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(ORGANIZER_ID, SCHEDULE_ID, command))
+        assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(validSeatLayoutCommand(ORGANIZER_ID)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.SCHEDULE_NOT_FOUND);
@@ -426,7 +428,7 @@ class OrganizerScheduleServiceTest {
                 .willReturn(Optional.of(schedule));
         given(eventRepository.findById(EVENT_ID)).willReturn(Optional.of(event));
 
-        assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(OTHER_ORGANIZER_ID, SCHEDULE_ID, command))
+        assertThatThrownBy(() -> organizerScheduleService.replaceSeatLayout(validSeatLayoutCommand(OTHER_ORGANIZER_ID)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.EVENT_FORBIDDEN);
@@ -458,8 +460,32 @@ class OrganizerScheduleServiceTest {
         return schedule;
     }
 
-    private ReplaceSeatLayoutCommand validSeatLayoutCommand() {
-        return new ReplaceSeatLayoutCommand(
+    private CreateScheduleCommand createScheduleCommand(
+            Long organizerId, Instant performanceAt, Instant salesOpenAt, Instant salesCloseAt) {
+        return CreateScheduleCommand.builder()
+                .organizerId(organizerId)
+                .eventId(EVENT_ID)
+                .performanceAt(performanceAt)
+                .salesOpenAt(salesOpenAt)
+                .salesCloseAt(salesCloseAt)
+                .build();
+    }
+
+    private ReplaceSeatLayoutCommand replaceSeatLayoutCommand(
+            Long organizerId,
+            List<ReplaceSeatLayoutCommand.SeatGradeInput> grades,
+            List<ReplaceSeatLayoutCommand.SeatInput> seats) {
+        return ReplaceSeatLayoutCommand.builder()
+                .organizerId(organizerId)
+                .scheduleId(SCHEDULE_ID)
+                .grades(grades)
+                .seats(seats)
+                .build();
+    }
+
+    private ReplaceSeatLayoutCommand validSeatLayoutCommand(Long organizerId) {
+        return replaceSeatLayoutCommand(
+                organizerId,
                 List.of(new ReplaceSeatLayoutCommand.SeatGradeInput("VIP", 150_000)),
                 List.of(new ReplaceSeatLayoutCommand.SeatInput("A", "1", "1", "VIP")));
     }

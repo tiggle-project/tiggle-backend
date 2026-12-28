@@ -384,10 +384,11 @@ class OrganizerEventIntegrationTest {
         TransactionTemplate outerTx = new TransactionTemplate(transactionManager);
 
         assertThatThrownBy(() -> outerTx.executeWithoutResult(status -> {
-                    organizerEventCommandService.updateEvent(
-                            organizer.getId(),
-                            savedEvent.getId(),
-                            new UpdateEventCommand("예매 오픈과 경합한 수정 제목", null, null, null));
+                    organizerEventCommandService.updateEvent(UpdateEventCommand.builder()
+                            .organizerId(organizer.getId())
+                            .eventId(savedEvent.getId())
+                            .title("예매 오픈과 경합한 수정 제목")
+                            .build());
 
                     ScheduleStatusTransitionResult transitionResult =
                             transitionService.transitionDueSchedules(openTime);

@@ -29,7 +29,7 @@ public class OrganizerEventImageController implements OrganizerEventImageControl
             @PathVariable Long eventId,
             @Valid @RequestBody CreateImagePresignedUrlRequest request) {
         PresignedImageUpload upload =
-                organizerEventImageService.issuePresignedUrl(organizerId, eventId, request.toCommand());
+                organizerEventImageService.issuePresignedUrl(request.toCommand(organizerId, eventId));
         return PresignedImageUploadResponse.from(upload);
     }
 
@@ -40,7 +40,7 @@ public class OrganizerEventImageController implements OrganizerEventImageControl
             @PathVariable Long eventId,
             @Valid @RequestBody RegisterEventImageRequest request) {
         RegisteredEventImage registered =
-                organizerEventImageService.registerImage(organizerId, eventId, request.objectKey());
+                organizerEventImageService.registerImage(request.toCommand(organizerId, eventId));
         return ResponseEntity.created(URI.create("/api/v1/events/" + registered.eventId()))
                 .body(EventImageResponse.from(registered));
     }

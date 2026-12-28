@@ -16,7 +16,12 @@ public record CreateImagePresignedUrlRequest(
         @NotNull(message = "이미지 파일 크기는 필수입니다.")
         Long fileSize) {
 
-    public CreateImagePresignedUrlCommand toCommand() {
-        return new CreateImagePresignedUrlCommand(contentType, fileSize);
+    public CreateImagePresignedUrlCommand toCommand(Long organizerId, Long eventId) {
+        return CreateImagePresignedUrlCommand.builder()
+                .organizerId(organizerId)
+                .eventId(eventId)
+                .contentType(contentType)
+                .fileSize(fileSize)
+                .build();
     }
 }

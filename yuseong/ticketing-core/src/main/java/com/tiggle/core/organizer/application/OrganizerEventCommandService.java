@@ -29,9 +29,9 @@ public class OrganizerEventCommandService {
     private final Clock clock;
 
     @Transactional
-    public Event createEvent(Long organizerId, CreateEventCommand command) {
-        Objects.requireNonNull(organizerId, "organizerId must not be null");
+    public EventResult createEvent(CreateEventCommand command) {
         Objects.requireNonNull(command, "command must not be null");
+        Long organizerId = Objects.requireNonNull(command.organizerId(), "organizerId must not be null");
 
         Event event = Event.builder()
                 .organizerId(organizerId)
@@ -47,14 +47,14 @@ public class OrganizerEventCommandService {
                 saved.getId(),
                 saved.getOrganizerId(),
                 saved.getCategory());
-        return saved;
+        return EventResult.from(saved);
     }
 
     @Transactional
-    public Event updateEvent(Long organizerId, Long eventId, UpdateEventCommand command) {
-        Objects.requireNonNull(organizerId, "organizerId must not be null");
-        Objects.requireNonNull(eventId, "eventId must not be null");
+    public EventResult updateEvent(UpdateEventCommand command) {
         Objects.requireNonNull(command, "command must not be null");
+        Long organizerId = Objects.requireNonNull(command.organizerId(), "organizerId must not be null");
+        Long eventId = Objects.requireNonNull(command.eventId(), "eventId must not be null");
 
         if (!command.hasAnyField()) {
             throw new BusinessException(OrganizerErrorCode.INVALID_EVENT_INPUT, "수정할 항목을 하나 이상 입력해야 합니다.");
@@ -77,6 +77,6 @@ public class OrganizerEventCommandService {
         event.update(organizerId, updateSpec, hasNonModifiableSchedule);
 
         log.info("행사를 수정했습니다. eventId={}, organizerId={}", event.getId(), organizerId);
-        return event;
+        return EventResult.from(event);
     }
 }

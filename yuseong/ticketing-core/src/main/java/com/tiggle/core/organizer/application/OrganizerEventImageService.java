@@ -32,11 +32,10 @@ public class OrganizerEventImageService {
     private final EventImageUrlResolver eventImageUrlResolver;
     private final TransactionTemplate transactionTemplate;
 
-    public PresignedImageUpload issuePresignedUrl(
-            Long organizerId, Long eventId, CreateImagePresignedUrlCommand command) {
-        Objects.requireNonNull(organizerId, "organizerId must not be null");
-        Objects.requireNonNull(eventId, "eventId must not be null");
+    public PresignedImageUpload issuePresignedUrl(CreateImagePresignedUrlCommand command) {
         Objects.requireNonNull(command, "command must not be null");
+        Long organizerId = Objects.requireNonNull(command.organizerId(), "organizerId must not be null");
+        Long eventId = Objects.requireNonNull(command.eventId(), "eventId must not be null");
 
         Event event = findEventAndValidateOwner(organizerId, eventId);
         String contentType = EventImage.validateContentType(command.contentType());
@@ -59,9 +58,11 @@ public class OrganizerEventImageService {
                 presigned.uploadUrl(), objectKey, presigned.expiresAt(), presigned.requiredHeaders());
     }
 
-    public RegisteredEventImage registerImage(Long organizerId, Long eventId, String objectKey) {
-        Objects.requireNonNull(organizerId, "organizerId must not be null");
-        Objects.requireNonNull(eventId, "eventId must not be null");
+    public RegisteredEventImage registerImage(RegisterEventImageCommand command) {
+        Objects.requireNonNull(command, "command must not be null");
+        Long organizerId = Objects.requireNonNull(command.organizerId(), "organizerId must not be null");
+        Long eventId = Objects.requireNonNull(command.eventId(), "eventId must not be null");
+        String objectKey = command.objectKey();
 
         Event event = findEventAndValidateOwner(organizerId, eventId);
         String validatedObjectKey = EventImage.validateObjectKey(event.getId(), objectKey);
