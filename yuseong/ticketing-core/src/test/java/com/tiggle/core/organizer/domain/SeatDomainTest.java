@@ -4,12 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tiggle.core.common.error.BusinessException;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class SeatDomainTest {
 
     @Test
-    void 유효한_등급명과_양수_가격으로_좌석_등급을_생성한다() {
+    @DisplayName("유효한 등급명과 양수 가격으로 좌석 등급을 생성한다")
+    void createsSeatGradeWithTrimmedNameAndPositivePrice() {
         SeatGrade grade =
                 SeatGrade.builder().scheduleId(1L).name("  VIP  ").price(150000).build();
 
@@ -19,7 +21,8 @@ class SeatDomainTest {
     }
 
     @Test
-    void 좌석_등급명이_비어_있거나_가격이_0_이하이면_예외가_발생한다() {
+    @DisplayName("좌석 등급명이 비어 있거나 가격이 0 이하이면 예외가 발생한다")
+    void rejectsBlankGradeNameOrNonPositivePrice() {
         assertThatThrownBy(() -> SeatGrade.builder()
                         .scheduleId(1L)
                         .name(" ")
@@ -46,7 +49,8 @@ class SeatDomainTest {
     }
 
     @Test
-    void 유효한_좌표로_좌석을_생성하면_AVAILABLE_상태로_초기화된다() {
+    @DisplayName("유효한 좌표로 좌석을 생성하면 AVAILABLE 상태로 초기화된다")
+    void createsAvailableSeatWithTrimmedCoordinates() {
         Seat seat = Seat.builder()
                 .scheduleId(1L)
                 .seatGradeId(10L)
@@ -64,7 +68,8 @@ class SeatDomainTest {
     }
 
     @Test
-    void 좌석_좌표가_하나라도_비어_있으면_예외가_발생한다() {
+    @DisplayName("좌석 좌표가 하나라도 비어 있으면 예외가 발생한다")
+    void rejectsBlankSeatCoordinates() {
         assertThatThrownBy(() -> Seat.builder()
                         .scheduleId(1L)
                         .seatGradeId(10L)
@@ -100,7 +105,8 @@ class SeatDomainTest {
     }
 
     @Test
-    void 좌석_등급명과_좌석_좌표가_최대_길이를_초과하면_예외가_발생한다() {
+    @DisplayName("좌석 등급명과 좌석 좌표가 최대 길이를 초과하면 예외가 발생한다")
+    void rejectsGradeNameAndCoordinatesExceedingMaxLength() {
         String maxGradeName = "V".repeat(SeatGrade.MAX_NAME_LENGTH);
         assertThat(SeatGrade.normalizeName("  " + maxGradeName + "  ")).isEqualTo(maxGradeName);
 

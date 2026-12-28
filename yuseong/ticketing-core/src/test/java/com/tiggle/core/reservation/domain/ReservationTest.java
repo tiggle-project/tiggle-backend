@@ -8,6 +8,7 @@ import com.tiggle.core.common.error.BusinessException;
 import java.time.Instant;
 import java.util.Arrays;
 import java.util.List;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class ReservationTest {
@@ -16,7 +17,8 @@ class ReservationTest {
     private static final Instant EXPIRES_AT = NOW.plusSeconds(300);
 
     @Test
-    void 유효한_좌석_스냅샷으로_예약을_생성하면_PENDING_상태와_총액과_불변_좌석_목록이_설정된다() {
+    @DisplayName("유효한 좌석 스냅샷으로 예약을 생성하면 PENDING 상태와 총액과 불변 좌석 목록이 설정된다")
+    void createsPendingReservationWithTotalAmountAndImmutableSeats() {
         ReservationSeatSnapshot firstSeat = createSnapshot(101L, "A", "1", "1", "VIP", 150_000);
         ReservationSeatSnapshot secondSeat = createSnapshot(102L, "A", "1", "2", "R", 120_000);
 
@@ -52,7 +54,8 @@ class ReservationTest {
     }
 
     @Test
-    void 좌석_목록이_비어_있거나_최대_좌석_수를_초과하면_예외가_발생한다() {
+    @DisplayName("좌석 목록이 비어 있거나 최대 좌석 수를 초과하면 예외가 발생한다")
+    void rejectsEmptyOrTooManySeatSnapshots() {
         assertThatThrownBy(() -> Reservation.builder()
                         .memberId(10L)
                         .scheduleId(20L)
@@ -84,7 +87,8 @@ class ReservationTest {
     }
 
     @Test
-    void 외부에서_지정한_최대_좌석_수_정책을_적용하고_1_미만은_거절한다() {
+    @DisplayName("외부에서 지정한 최대 좌석 수 정책을 적용하고 1 미만은 거절한다")
+    void appliesConfiguredMaxSeatsAndRejectsLessThanOne() {
         List<ReservationSeatSnapshot> threeSeats = List.of(
                 createSnapshot(1L, "A", "1", "1", "VIP", 100_000),
                 createSnapshot(2L, "A", "1", "2", "VIP", 100_000),
@@ -128,7 +132,8 @@ class ReservationTest {
     }
 
     @Test
-    void 중복된_좌석_식별자가_포함되거나_만료_시각이_기준_시각_이하이면_예외가_발생한다() {
+    @DisplayName("중복된 좌석 식별자가 포함되거나 만료 시각이 기준 시각 이하이면 예외가 발생한다")
+    void rejectsDuplicateSeatIdsOrNonFutureExpiresAt() {
         ReservationSeatSnapshot seat = createSnapshot(101L, "A", "1", "1", "VIP", 100_000);
         ReservationSeatSnapshot duplicateSeat = createSnapshot(101L, "A", "1", "1", "VIP", 100_000);
 
@@ -167,7 +172,8 @@ class ReservationTest {
     }
 
     @Test
-    void 총_금액은_INTEGER_최댓값을_넘는_합계도_long으로_정확히_계산된다() {
+    @DisplayName("총 금액은 INTEGER 최댓값을 넘는 합계도 long으로 정확히 계산된다")
+    void calculatesTotalAmountAsLongBeyondIntegerMaxValue() {
         ReservationSeatSnapshot first = createSnapshot(1L, "A", "1", "1", "VVIP", 1_500_000_000);
         ReservationSeatSnapshot second = createSnapshot(2L, "A", "1", "2", "VVIP", 1_500_000_000);
 
@@ -183,7 +189,8 @@ class ReservationTest {
     }
 
     @Test
-    void 좌석_스냅샷의_필수값이나_가격이_유효하지_않으면_예외가_발생한다() {
+    @DisplayName("좌석 스냅샷의 필수값이나 가격이 유효하지 않으면 예외가 발생한다")
+    void rejectsInvalidSeatSnapshotFields() {
         assertThatThrownBy(() -> createSnapshot(null, "A", "1", "1", "VIP", 100_000))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
@@ -217,7 +224,8 @@ class ReservationTest {
     }
 
     @Test
-    void cancel은_PENDING_상태에서만_CANCELED로_전이하고_만료_경과_PENDING도_허용한다() {
+    @DisplayName("cancel은 PENDING 상태에서만 CANCELED로 전이하고 만료가 경과한 PENDING도 허용한다")
+    void cancelsPendingReservationEvenAfterExpiry() {
         Reservation beforeExpiry = createPendingReservation();
         Instant cancelTime = NOW.plusSeconds(60);
 
@@ -236,7 +244,8 @@ class ReservationTest {
     }
 
     @Test
-    void cancel은_CANCELED_EXPIRED_CONFIRMED_상태에서_409_예외를_발생시킨다() {
+    @DisplayName("cancel은 CANCELED, EXPIRED, CONFIRMED 상태에서 409 예외를 발생시킨다")
+    void rejectsCancelWhenStatusIsNotPending() {
         Reservation canceled = createPendingReservation();
         canceled.cancel(NOW.plusSeconds(10));
 
@@ -263,7 +272,8 @@ class ReservationTest {
     }
 
     @Test
-    void expire는_PENDING_상태이고_만료_시각_이상일_때만_EXPIRED로_전이한다() {
+    @DisplayName("expire는 PENDING 상태이고 만료 시각 이상일 때만 EXPIRED로 전이한다")
+    void expiresOnlyWhenPendingAndAtOrAfterExpiresAt() {
         Reservation early = createPendingReservation();
         assertThatThrownBy(() -> early.expire(EXPIRES_AT.minusSeconds(1)))
                 .isInstanceOf(BusinessException.class)
@@ -289,7 +299,8 @@ class ReservationTest {
     }
 
     @Test
-    void confirm은_PENDING_상태이고_만료_시각_미만일_때만_CONFIRMED로_전이한다() {
+    @DisplayName("confirm은 PENDING 상태이고 만료 시각 미만일 때만 CONFIRMED로 전이한다")
+    void confirmsOnlyWhenPendingAndBeforeExpiresAt() {
         Reservation reservation = createPendingReservation();
         Instant confirmTime = EXPIRES_AT.minusSeconds(1);
 
@@ -325,7 +336,8 @@ class ReservationTest {
     }
 
     @Test
-    void validateOwner는_소유자만_통과시키고_타인이나_null이면_403_예외를_발생시킨다() {
+    @DisplayName("validateOwner는 소유자만 통과시키고 타인이나 null이면 403 예외를 발생시킨다")
+    void validatesOwnerAndRejectsOtherOrNullRequester() {
         Reservation reservation = createPendingReservation();
 
         reservation.validateOwner(10L);

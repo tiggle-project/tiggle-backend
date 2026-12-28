@@ -41,7 +41,8 @@ class ReservationRepositoryIntegrationTest {
     }
 
     @Test
-    void Flyway_V7_테이블에_예약과_좌석_스냅샷을_원자적으로_저장하고_findWithSeatsById로_조회할_수_있다() {
+    @DisplayName("Flyway V7 테이블에 예약과 좌석 스냅샷을 원자적으로 저장하고 findWithSeatsById로 조회할 수 있다")
+    void savesReservationWithSeatSnapshotsAndQueriesWithFindWithSeatsById() {
         Reservation saved = reservationRepository.saveAndFlush(Reservation.builder()
                 .memberId(100L)
                 .scheduleId(200L)
@@ -77,7 +78,8 @@ class ReservationRepositoryIntegrationTest {
     }
 
     @Test
-    void 상태_전이_후_저장하면_각_전이_시각과_낙관적_락_version이_함께_갱신된다() {
+    @DisplayName("상태 전이 후 저장하면 각 전이 시각과 낙관적 락 version이 함께 갱신된다")
+    void updatesTransitionTimestampsAndVersionOnStatusChange() {
         Reservation toCancel = saveSingleSeatReservation(100L, 200L, 1001L);
         Instant cancelTime = NOW.plusSeconds(30);
         toCancel.cancel(cancelTime);
@@ -106,7 +108,8 @@ class ReservationRepositoryIntegrationTest {
     }
 
     @Test
-    void 취소된_예약에_포함되었던_좌석_식별자도_새로운_예약에서_다시_저장할_수_있다() {
+    @DisplayName("취소된 예약에 포함되었던 좌석 식별자도 새로운 예약에서 다시 저장할 수 있다")
+    void allowsReusingSeatIdFromCanceledReservationInNewReservation() {
         Reservation first = saveSingleSeatReservation(100L, 200L, 5001L);
         first.cancel(NOW.plusSeconds(30));
         reservationRepository.saveAndFlush(first);
@@ -123,7 +126,8 @@ class ReservationRepositoryIntegrationTest {
     }
 
     @Test
-    void V7_체크_제약과_예약_내_중복_좌석_유니크_제약과_만료용_부분_인덱스가_정상_적용된다() {
+    @DisplayName("V7 체크 제약과 예약 내 중복 좌석 유니크 제약과 만료용 부분 인덱스가 정상 적용된다")
+    void enforcesV7ConstraintsUniqueSeatAndPendingPartialIndex() {
         Reservation saved = saveSingleSeatReservation(100L, 200L, 7001L);
         Timestamp nowTimestamp = Timestamp.from(NOW);
 

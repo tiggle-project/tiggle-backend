@@ -7,6 +7,7 @@ import com.tiggle.core.TestcontainersConfiguration;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -44,7 +45,8 @@ class OrganizerRepositoryIntegrationTest {
     }
 
     @Test
-    void Flyway_V4_테이블에_행사_회차_등급_좌석_이미지를_저장하고_조회할_수_있다() {
+    @DisplayName("Flyway V4 테이블에 행사, 회차, 등급, 좌석, 이미지를 저장하고 조회할 수 있다")
+    void savesAndQueriesOrganizerEntitiesInV4Tables() {
         Event event = eventRepository.saveAndFlush(Event.builder()
                 .organizerId(100L)
                 .title("티글 락 페스티벌")
@@ -111,7 +113,8 @@ class OrganizerRepositoryIntegrationTest {
     }
 
     @Test
-    void 동일_회차에_중복_등급명을_저장하면_DB_유니크_제약으로_실패한다() {
+    @DisplayName("동일 회차에 중복 등급명을 저장하면 DB 유니크 제약으로 실패한다")
+    void rejectsDuplicateGradeNameInSameSchedule() {
         Event event = saveEvent("콘서트", "공연장", EventCategory.CONCERT);
         EventSchedule schedule = saveSchedule(event.getId(), 10800);
 
@@ -130,7 +133,8 @@ class OrganizerRepositoryIntegrationTest {
     }
 
     @Test
-    void 동일_회차에_중복_좌석_좌표를_저장하면_DB_유니크_제약으로_실패한다() {
+    @DisplayName("동일 회차에 중복 좌석 좌표를 저장하면 DB 유니크 제약으로 실패한다")
+    void rejectsDuplicateSeatCoordinateInSameSchedule() {
         Event event = saveEvent("콘서트", "공연장", EventCategory.CONCERT);
         EventSchedule schedule = saveSchedule(event.getId(), 10800);
         SeatGrade grade = seatGradeRepository.saveAndFlush(SeatGrade.builder()
@@ -158,7 +162,8 @@ class OrganizerRepositoryIntegrationTest {
     }
 
     @Test
-    void 중복_object_key를_저장하면_DB_유니크_제약으로_실패한다() {
+    @DisplayName("중복 object_key를 저장하면 DB 유니크 제약으로 실패한다")
+    void rejectsDuplicateObjectKey() {
         Event event = saveEvent("전시회", "미술관", EventCategory.EXHIBITION);
         String duplicateKey = EventImage.generateObjectKey(event.getId(), "image/png");
 
@@ -181,7 +186,8 @@ class OrganizerRepositoryIntegrationTest {
     }
 
     @Test
-    void 서로_다른_회차에는_같은_등급명과_좌석_좌표를_저장할_수_있다() {
+    @DisplayName("서로 다른 회차에는 같은 등급명과 좌석 좌표를 저장할 수 있다")
+    void allowsSameGradeNameAndSeatCoordinateAcrossDifferentSchedules() {
         Event event = saveEvent("뮤지컬", "대극장", EventCategory.MUSICAL);
         EventSchedule firstSchedule = saveSchedule(event.getId(), 10800);
         EventSchedule secondSchedule = saveSchedule(event.getId(), 21600);
