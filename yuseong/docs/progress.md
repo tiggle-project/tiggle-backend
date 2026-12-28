@@ -13,7 +13,7 @@
 - ✅ **M0 기반 준비**: [m0.md](work-units/m0.md) (PR `#1` 머지 완료)
 - ✅ **M1-1 회원, 인증 및 권한**: [m1-1.md](work-units/m1-1.md) (U1부터 U12까지 구현, CodeRabbit 리뷰 반영 및 PR `#3` 머지 완료)
 - ✅ **M1-2 주최자 백오피스**: [m1-2.md](work-units/m1-2.md) (U1부터 U17까지 구현, 코드 리뷰 반영 및 PR `#6` 머지 완료)
-- 🟦 **M1-3 좌석 조회와 예약**: [m1-3.md](work-units/m1-3.md) (U1부터 U7까지 구현 및 검증 완료, `U8` `BENCH-01` 대기)
+- ✅ **M1-3 좌석 조회와 예약**: [m1-3.md](work-units/m1-3.md) (U1부터 U8까지 구현 및 마감 전체 테스트 검증 완료, PR 생성 대기)
 - ⬜ **M2 동시성 1차**
 - ⬜ **M3-1 Redis Lua 선점과 TTL 만료**
 - ⬜ **M3-2 Outbox와 Kafka**
@@ -31,6 +31,7 @@
 
 ## 최근 변경
 
+- 2026-12-28: M1-3 마지막 단위인 U8(`BENCH-01` `bench-seed` 프로파일 배치 시더와 `scripts/seed-bench-data.sh` 래퍼, `Taskfile.yml`의 `bench:seed` 태스크, `5cb068e`) 구현과 마감 전체 테스트 검증(`./gradlew check --no-daemon`, 65개 클래스의 516개 테스트 통과)을 마쳐 M1-3을 완료 상태로 전환했습니다.
 - 2026-12-28: M1-3 U7(`AUTH-05`, `BL-001` `MemberWithdrawalGuard` 포트 도입 및 진행 중 예약 탈퇴 차단) 구현과 검증을 완료하고 `BL-001`과 `BL-009`(`U1`, `U2`, `U4` 반영 완료)를 `done`으로 갱신했습니다. 앞서 U1(`eba2017`), U2(`43283da`), U3(`7ec0826`, `b024209`), U4(`3f9da42`, `dbba78a`), U5(`ead8f4d`), U6(`b24c411`) 및 쓰기 전용 서비스 트랜잭션 규칙 정비(`52f4d50`)까지 완료했습니다.
 - 2026-12-24: M1-2 PR `#6`(U8부터 U17까지 코드 리뷰 반영 및 `BL-011` 계층 경계 마무리 포함)의 `main` 머지(`aeed186`)를 반영하고, `feat/yuseong-m1-3` 브랜치에서 이월 과제(`BL-001`, `BL-009`) 편입과 함께 M1-3 작업 단위([m1-3.md](work-units/m1-3.md)), 테스트 시나리오([m1-3.md](test-scenarios/m1-3.md)), 핸드오프([handoff-m1-3.md](handoff/handoff-m1-3.md))를 수립했습니다.
 - 2026-12-21: M1-2 U6(`ORG-05` 행사 이미지 S3 Presigned URL 업로드 및 LocalStack 종단 간 검증, `84781ab`, `b45f90f`)에 이어 마지막 작업 단위인 U7(`ORG-06` 예매 오픈 및 마감 자동 전환 스케줄러와 PostgreSQL JDBC ShedLock, `V6__create_shedlock.sql`) 구현을 완료했습니다.
