@@ -57,8 +57,8 @@ stateDiagram-v2
 
 ### 2.4 회원 탈퇴 진행 중 예약 검사를 위한 `MemberWithdrawalGuard` 포트 경계 (`BL-001`)
 
-- `auth` 도메인이 다른 도메인에 의존하지 않는 순수 기반 도메인으로 남도록, `com.tiggle.core.auth.api`에 `MemberWithdrawalGuard` 포트 인터페이스를 정의하고 `MemberService.withdrawMe`가 주입받은 모든 구현체를 실행합니다(`U7`에서 구현).
-- `reservation` 도메인이 `MemberWithdrawalGuard`를 구현해 해당 회원의 DB `status`가 `PENDING` 또는 `CONFIRMED`인 예약이 하나라도 존재하면 `409 Conflict`로 탈퇴를 거절합니다.
+- `auth` 도메인이 다른 도메인에 의존하지 않는 순수 기반 도메인으로 남도록, `com.tiggle.core.auth.api`에 `MemberWithdrawalGuard` 포트 인터페이스를 정의하고 `MemberService.withdrawMe`가 주입받은 모든 구현체를 실행합니다(`U7`에서 구현 완료).
+- `reservation` 도메인이 `MemberWithdrawalGuard`를 구현해 해당 회원의 DB `status`가 `PENDING` 또는 `CONFIRMED`인 예약이 하나라도 존재하면 `409 Conflict`(`RSV_ACTIVE_RESERVATION_EXISTS`)로 탈퇴를 거절합니다.
 - 이로써 의존 방향은 `organizer -> auth.api`, `reservation -> auth.api`, `reservation -> organizer.api`의 단방향 비순환 그래프로 유지되며 `DomainBoundaryArchTest`의 도메인 간 순환 참조 금지 규칙을 지킵니다.
 
 ## 3. 검토한 대안 (Alternatives Considered)
