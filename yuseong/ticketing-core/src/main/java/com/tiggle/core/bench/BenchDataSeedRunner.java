@@ -24,7 +24,16 @@ public class BenchDataSeedRunner implements ApplicationRunner {
     @Override
     public void run(ApplicationArguments args) {
         BenchSeedResult result = benchDataSeeder.seed();
-        log.info("벤치마크 데이터 시딩 요약 결과를 출력합니다.\n{}", summaryFormatter.formatConsoleSummary(result));
+        log.info(
+                "벤치마크 데이터 시딩을 완료했습니다. distribution={}, scheduleId={}, totalSeats={}, availableSeats={},"
+                        + " soldSeats={}, elapsedMs={}",
+                result.distribution(),
+                result.scheduleId(),
+                result.totalSeats(),
+                result.availableSeats(),
+                result.soldSeats(),
+                result.elapsedMillis());
+        System.out.println(summaryFormatter.formatConsoleSummary(result));
         if (properties.hasOutputFile()) {
             Path outputPath = Path.of(properties.outputFile());
             summaryFormatter.writeJsonManifest(result, outputPath);

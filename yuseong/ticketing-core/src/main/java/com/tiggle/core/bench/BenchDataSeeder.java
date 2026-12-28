@@ -13,6 +13,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
@@ -289,12 +290,13 @@ public class BenchDataSeeder {
                 int seatNumber = (i % SEATS_PER_ROW) + 1;
                 boolean available = properties.distribution() == BenchDistribution.SPREAD
                         || globalIndex < properties.hotAvailableSeats();
-                seats.add(new SeatSeedRow(
-                        grade.id(),
-                        grade.section(),
-                        String.format(rowFormat, row),
-                        String.format(seatFormat, seatNumber),
-                        available ? SEAT_STATUS_AVAILABLE : SEAT_STATUS_SOLD));
+                seats.add(SeatSeedRow.builder()
+                        .seatGradeId(grade.id())
+                        .section(grade.section())
+                        .rowLabel(String.format(rowFormat, row))
+                        .seatNumber(String.format(seatFormat, seatNumber))
+                        .status(available ? SEAT_STATUS_AVAILABLE : SEAT_STATUS_SOLD)
+                        .build());
                 globalIndex++;
             }
         }
@@ -378,8 +380,14 @@ public class BenchDataSeeder {
                         }
                     } else if (SEAT_STATUS_SOLD.equals(status)) {
                         counter.sold++;
-                        soldSeats.add(
-                                new PersistedSeat(seatId, section, rowLabel, seatNumber, grade.name(), grade.price()));
+                        soldSeats.add(PersistedSeat.builder()
+                                .id(seatId)
+                                .section(section)
+                                .rowLabel(rowLabel)
+                                .seatNumber(seatNumber)
+                                .gradeName(grade.name())
+                                .price(grade.price())
+                                .build());
                     }
                 },
                 scheduleId);
@@ -523,8 +531,10 @@ public class BenchDataSeeder {
 
     private record BuyerIdRange(long firstId, long lastId) {}
 
+    @Builder
     private record SeatSeedRow(long seatGradeId, String section, String rowLabel, String seatNumber, String status) {}
 
+    @Builder
     private record PersistedSeat(
             long id, String section, String rowLabel, String seatNumber, String gradeName, int price) {}
 
