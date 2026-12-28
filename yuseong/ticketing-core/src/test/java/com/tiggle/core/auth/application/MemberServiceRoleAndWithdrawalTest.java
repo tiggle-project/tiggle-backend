@@ -7,9 +7,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import com.tiggle.core.auth.api.MemberWithdrawalGuard;
 import com.tiggle.core.auth.domain.AssignableRole;
 import com.tiggle.core.auth.domain.AuthErrorCode;
 import com.tiggle.core.auth.domain.AuthenticatedMember;
@@ -19,9 +21,11 @@ import com.tiggle.core.auth.domain.MemberStatus;
 import com.tiggle.core.auth.domain.Role;
 import com.tiggle.core.auth.domain.SocialProvider;
 import com.tiggle.core.common.error.BusinessException;
+import com.tiggle.core.common.error.CommonErrorCode;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -49,12 +53,16 @@ class MemberServiceRoleAndWithdrawalTest {
     @Mock
     private AuthTokenService authTokenService;
 
+    @Mock
+    private MemberWithdrawalGuard memberWithdrawalGuard;
+
     private MemberService memberService;
 
     @BeforeEach
     void setUp() {
         Clock fixedClock = Clock.fixed(NOW, ZoneOffset.UTC);
-        memberService = new MemberService(memberRepository, transactionManager, authTokenService, fixedClock);
+        memberService = new MemberService(
+                memberRepository, transactionManager, authTokenService, List.of(memberWithdrawalGuard), fixedClock);
     }
 
     @Test
@@ -145,7 +153,8 @@ class MemberServiceRoleAndWithdrawalTest {
         assertThat(buyer.getStatus()).isEqualTo(MemberStatus.WITHDRAWN);
         assertThat(buyer.getWithdrawnAt()).isEqualTo(NOW);
 
-        InOrder inOrder = inOrder(transactionManager, authTokenService);
+        InOrder inOrder = inOrder(memberWithdrawalGuard, transactionManager, authTokenService);
+        inOrder.verify(memberWithdrawalGuard).validateWithdrawable(20L);
         inOrder.verify(transactionManager).commit(txStatus);
         inOrder.verify(authTokenService).revokeAllTokens(authenticatedMember);
     }
@@ -167,6 +176,7 @@ class MemberServiceRoleAndWithdrawalTest {
 
         assertThat(organizer.getStatus()).isEqualTo(MemberStatus.WITHDRAWN);
         assertThat(organizer.getWithdrawnAt()).isEqualTo(NOW);
+        verify(memberWithdrawalGuard).validateWithdrawable(21L);
         verify(authTokenService).revokeAllTokens(authenticatedMember);
     }
 
@@ -187,6 +197,7 @@ class MemberServiceRoleAndWithdrawalTest {
                 .extracting("errorCode")
                 .isEqualTo(AuthErrorCode.ADMIN_WITHDRAWAL_NOT_ALLOWED);
 
+        verify(memberWithdrawalGuard, never()).validateWithdrawable(any());
         verify(transactionManager).rollback(txStatus);
         verify(authTokenService, never()).revokeAllTokens(any());
     }
@@ -209,6 +220,7 @@ class MemberServiceRoleAndWithdrawalTest {
                 .extracting("errorCode")
                 .isEqualTo(AuthErrorCode.MEMBER_ALREADY_WITHDRAWN);
 
+        verify(memberWithdrawalGuard, never()).validateWithdrawable(any());
         verify(transactionManager).rollback(txStatus);
         verify(authTokenService, never()).revokeAllTokens(any());
     }
@@ -228,6 +240,41 @@ class MemberServiceRoleAndWithdrawalTest {
                 .extracting("errorCode")
                 .isEqualTo(AuthErrorCode.MEMBER_NOT_FOUND);
 
+        verify(memberWithdrawalGuard, never()).validateWithdrawable(any());
+        verify(transactionManager).rollback(txStatus);
+        verify(authTokenService, never()).revokeAllTokens(any());
+    }
+
+    @Test
+    @DisplayName("탈퇴 가드 중 하나라도 예외를 던지면 회원 상태를 변경하지 않고 트랜잭션을 롤백하며 토큰 무효화를 건너뛴다")
+    void rollsBackAndKeepsMemberActiveWhenWithdrawalGuardThrows() {
+        SimpleTransactionStatus txStatus = new SimpleTransactionStatus();
+        given(transactionManager.getTransaction(any(TransactionDefinition.class)))
+                .willReturn(txStatus);
+
+        MemberWithdrawalGuard passingGuard = mock(MemberWithdrawalGuard.class);
+        MemberWithdrawalGuard blockingGuard = mock(MemberWithdrawalGuard.class);
+        MemberService serviceWithMultipleGuards = new MemberService(
+                memberRepository,
+                transactionManager,
+                authTokenService,
+                List.of(passingGuard, blockingGuard),
+                Clock.fixed(NOW, ZoneOffset.UTC));
+
+        Member buyer = createBuyer(24L);
+        given(memberRepository.findById(24L)).willReturn(Optional.of(buyer));
+        BusinessException guardException = new BusinessException(CommonErrorCode.INVALID_INPUT, "탈퇴 차단 사유");
+        doThrow(guardException).when(blockingGuard).validateWithdrawable(24L);
+        AuthenticatedMember authenticatedMember =
+                new AuthenticatedMember(24L, Role.BUYER, "at-jti-24", NOW.plusSeconds(300));
+
+        assertThatThrownBy(() -> serviceWithMultipleGuards.withdrawMe(authenticatedMember))
+                .isSameAs(guardException);
+
+        assertThat(buyer.getStatus()).isEqualTo(MemberStatus.ACTIVE);
+        assertThat(buyer.getWithdrawnAt()).isNull();
+        verify(passingGuard).validateWithdrawable(24L);
+        verify(blockingGuard).validateWithdrawable(24L);
         verify(transactionManager).rollback(txStatus);
         verify(authTokenService, never()).revokeAllTokens(any());
     }

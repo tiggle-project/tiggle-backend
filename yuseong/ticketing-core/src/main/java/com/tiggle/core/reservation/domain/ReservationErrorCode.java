@@ -13,6 +13,7 @@ public enum ReservationErrorCode implements ErrorCode {
     CANCEL_NOT_ALLOWED(HttpStatus.CONFLICT, "RSV_CANCEL_NOT_ALLOWED", "현재 예약 상태에서는 취소할 수 없습니다."),
     RESERVATION_EXPIRED(HttpStatus.CONFLICT, "RSV_EXPIRED", "예약 선점 시간이 만료되었습니다."),
     INVALID_STATUS_TRANSITION(HttpStatus.CONFLICT, "RSV_INVALID_STATUS_TRANSITION", "현재 예약 상태에서는 요청한 상태로 전환할 수 없습니다."),
+    ACTIVE_RESERVATION_EXISTS(HttpStatus.CONFLICT, "RSV_ACTIVE_RESERVATION_EXISTS", "진행 중인 예약이 있어 탈퇴할 수 없습니다."),
     INVALID_INPUT(HttpStatus.BAD_REQUEST, "RSV_INVALID_INPUT", "예약 입력값이 올바르지 않습니다.");
 
     private final HttpStatus status;

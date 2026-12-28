@@ -1,5 +1,6 @@
 package com.tiggle.core.auth.application;
 
+import com.tiggle.core.auth.api.MemberWithdrawalGuard;
 import com.tiggle.core.auth.domain.AssignableRole;
 import com.tiggle.core.auth.domain.AuthErrorCode;
 import com.tiggle.core.auth.domain.AuthenticatedMember;
@@ -8,6 +9,7 @@ import com.tiggle.core.auth.domain.MemberRepository;
 import com.tiggle.core.auth.domain.MemberStatus;
 import com.tiggle.core.common.error.BusinessException;
 import java.time.Clock;
+import java.util.List;
 import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -24,6 +26,7 @@ public class MemberService {
 
     private final MemberRepository memberRepository;
     private final AuthTokenService authTokenService;
+    private final List<MemberWithdrawalGuard> memberWithdrawalGuards;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
     private final TransactionTemplate requiresNewTransactionTemplate;
@@ -32,9 +35,12 @@ public class MemberService {
             MemberRepository memberRepository,
             PlatformTransactionManager transactionManager,
             AuthTokenService authTokenService,
+            List<MemberWithdrawalGuard> memberWithdrawalGuards,
             Clock clock) {
         this.memberRepository = memberRepository;
         this.authTokenService = authTokenService;
+        this.memberWithdrawalGuards =
+                List.copyOf(Objects.requireNonNull(memberWithdrawalGuards, "memberWithdrawalGuards must not be null"));
         this.clock = clock;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.requiresNewTransactionTemplate = new TransactionTemplate(transactionManager);
@@ -83,6 +89,10 @@ public class MemberService {
             Member member = memberRepository
                     .findById(memberId)
                     .orElseThrow(() -> new BusinessException(AuthErrorCode.MEMBER_NOT_FOUND));
+            member.validateWithdrawable();
+            for (MemberWithdrawalGuard guard : memberWithdrawalGuards) {
+                guard.validateWithdrawable(memberId);
+            }
             member.withdraw(clock.instant());
         });
 
