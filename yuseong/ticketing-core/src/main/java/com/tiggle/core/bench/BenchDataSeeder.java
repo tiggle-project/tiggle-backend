@@ -92,7 +92,7 @@ public class BenchDataSeeder {
         List<SeatSeedRow> plannedSeats = planSeats(properties, createdGrades);
         insertSeats(scheduleId, plannedSeats, properties.batchSize(), nowTimestamp);
 
-        SeatReadResult seatReadResult = readSeededSeats(scheduleId, createdGrades);
+        SeatReadResult seatReadResult = readSeededSeats(scheduleId, createdGrades, properties.distribution());
         int confirmedReservationCount = 0;
         if (properties.distribution() == BenchDistribution.HOT) {
             long requiredSoldHolderId = Objects.requireNonNull(soldHolderId, "soldHolderId must not be null");
@@ -332,7 +332,7 @@ public class BenchDataSeeder {
         }
     }
 
-    private SeatReadResult readSeededSeats(long scheduleId, List<CreatedGrade> grades) {
+    private SeatReadResult readSeededSeats(long scheduleId, List<CreatedGrade> grades, BenchDistribution distribution) {
         Map<Long, CreatedGrade> gradeById = new LinkedHashMap<>();
         Map<Long, GradeCounter> counters = new LinkedHashMap<>();
         for (CreatedGrade grade : grades) {
@@ -341,7 +341,8 @@ public class BenchDataSeeder {
         }
 
         List<PersistedSeat> soldSeats = new ArrayList<>();
-        List<HotSeatTarget> hotTargets = new ArrayList<>();
+        boolean collectHotTargets = distribution == BenchDistribution.HOT;
+        List<HotSeatTarget> hotTargets = collectHotTargets ? new ArrayList<>() : List.of();
         int[] availableCount = {0};
 
         jdbcTemplate.query(
@@ -364,14 +365,17 @@ public class BenchDataSeeder {
                     if (SEAT_STATUS_AVAILABLE.equals(status)) {
                         counter.available++;
                         availableCount[0]++;
-                        hotTargets.add(HotSeatTarget.builder()
-                                .seatId(seatId)
-                                .section(section)
-                                .rowLabel(rowLabel)
-                                .seatNumber(seatNumber)
-                                .gradeName(grade.name())
-                                .price(grade.price())
-                                .build());
+                        // SPREAD 분포에서는 핫 좌석 목록을 사용하지 않으므로 불필요한 객체 적재를 피합니다.
+                        if (collectHotTargets) {
+                            hotTargets.add(HotSeatTarget.builder()
+                                    .seatId(seatId)
+                                    .section(section)
+                                    .rowLabel(rowLabel)
+                                    .seatNumber(seatNumber)
+                                    .gradeName(grade.name())
+                                    .price(grade.price())
+                                    .build());
+                        }
                     } else if (SEAT_STATUS_SOLD.equals(status)) {
                         counter.sold++;
                         soldSeats.add(
@@ -411,9 +415,11 @@ public class BenchDataSeeder {
                 Long.class,
                 reservationCount);
 
-        Timestamp nowTimestamp = Timestamp.from(now);
-        Timestamp confirmedAt = Timestamp.from(now.minus(Duration.ofMinutes(10)));
-        Timestamp expiresAt = Timestamp.from(now.minus(Duration.ofMinutes(5)));
+        // 기본 선점 유지 시간인 5분 정책과 논리적 전이 순서(created_at <= confirmed_at < expires_at)를 맞추기 위해 시각을 분리합니다.
+        ReservationTimestamps timestamps = new ReservationTimestamps(
+                Timestamp.from(now.minus(Duration.ofMinutes(10))),
+                Timestamp.from(now.minus(Duration.ofMinutes(9))),
+                Timestamp.from(now.minus(Duration.ofMinutes(5))));
 
         List<ReservationSeedRow> reservationRows = new ArrayList<>(reservationCount);
         List<ReservationSeatSeedRow> reservationSeatRows = new ArrayList<>(soldSeats.size());
@@ -430,9 +436,8 @@ public class BenchDataSeeder {
             reservationRows.add(new ReservationSeedRow(reservationId, totalAmount));
         }
 
-        batchInsertReservations(
-                soldHolderId, scheduleId, reservationRows, batchSize, expiresAt, confirmedAt, nowTimestamp);
-        batchInsertReservationSeats(reservationSeatRows, batchSize, nowTimestamp);
+        batchInsertReservations(soldHolderId, scheduleId, reservationRows, batchSize, timestamps);
+        batchInsertReservationSeats(reservationSeatRows, batchSize, timestamps.createdAt());
         return reservationCount;
     }
 
@@ -441,9 +446,7 @@ public class BenchDataSeeder {
             long scheduleId,
             List<ReservationSeedRow> rows,
             int batchSize,
-            Timestamp expiresAt,
-            Timestamp confirmedAt,
-            Timestamp nowTimestamp) {
+            ReservationTimestamps timestamps) {
         String sql = """
                 INSERT INTO reservations (
                     id, member_id, schedule_id, status, total_amount, expires_at, confirmed_at,
@@ -462,10 +465,10 @@ public class BenchDataSeeder {
                     ps.setLong(3, scheduleId);
                     ps.setString(4, RESERVATION_STATUS_CONFIRMED);
                     ps.setLong(5, row.totalAmount());
-                    ps.setTimestamp(6, expiresAt);
-                    ps.setTimestamp(7, confirmedAt);
-                    ps.setTimestamp(8, nowTimestamp);
-                    ps.setTimestamp(9, nowTimestamp);
+                    ps.setTimestamp(6, timestamps.expiresAt());
+                    ps.setTimestamp(7, timestamps.confirmedAt());
+                    ps.setTimestamp(8, timestamps.createdAt());
+                    ps.setTimestamp(9, timestamps.confirmedAt());
                 }
 
                 @Override
@@ -526,6 +529,8 @@ public class BenchDataSeeder {
             long id, String section, String rowLabel, String seatNumber, String gradeName, int price) {}
 
     private record ReservationSeedRow(long id, long totalAmount) {}
+
+    private record ReservationTimestamps(Timestamp createdAt, Timestamp confirmedAt, Timestamp expiresAt) {}
 
     private record ReservationSeatSeedRow(long reservationId, PersistedSeat seat) {}
 

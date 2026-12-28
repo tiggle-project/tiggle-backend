@@ -41,6 +41,41 @@ require_positive_integer() {
   fi
 }
 
+resolve_absolute_path() {
+  local input_path="$1"
+  local combined
+  if [[ "${input_path}" == /* ]]; then
+    combined="${input_path}"
+  else
+    combined="${PWD}/${input_path}"
+  fi
+
+  local -a raw_parts=()
+  local -a resolved_parts=()
+  local IFS='/'
+  read -r -a raw_parts <<< "${combined}"
+  local part
+  for part in "${raw_parts[@]}"; do
+    if [[ -z "${part}" || "${part}" == "." ]]; then
+      continue
+    elif [[ "${part}" == ".." ]]; then
+      if (( ${#resolved_parts[@]} > 0 )); then
+        unset 'resolved_parts[${#resolved_parts[@]}-1]'
+      fi
+    else
+      resolved_parts+=("${part}")
+    fi
+  done
+
+  if (( ${#resolved_parts[@]} == 0 )); then
+    printf '/\n'
+  else
+    local joined
+    joined="$(IFS='/'; printf '%s' "${resolved_parts[*]}")"
+    printf '/%s\n' "${joined}"
+  fi
+}
+
 DISTRIBUTION=""
 BUYERS=""
 SEATS=""
@@ -131,6 +166,7 @@ if [[ -n "${HOT_SEATS}" ]]; then
 fi
 
 if [[ -n "${OUTPUT_FILE}" ]]; then
+  OUTPUT_FILE="$(resolve_absolute_path "${OUTPUT_FILE}")"
   ENV_ARGS+=("TIGGLE_BENCH_SEED_OUTPUT_FILE=${OUTPUT_FILE}")
 fi
 

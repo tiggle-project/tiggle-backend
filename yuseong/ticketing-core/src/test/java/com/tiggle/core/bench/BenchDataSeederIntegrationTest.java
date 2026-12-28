@@ -137,6 +137,18 @@ class BenchDataSeederIntegrationTest {
         assertThat(confirmedReservationSeatCount).isEqualTo(soldSeatCount);
         assertThat(confirmedReservationByOtherCount).isZero();
 
+        Integer invertedTimestampCount = jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM reservations
+                WHERE schedule_id = ?
+                  AND status = 'CONFIRMED'
+                  AND (created_at > confirmed_at OR confirmed_at >= expires_at OR updated_at < confirmed_at)
+                """, Integer.class, result.scheduleId());
+        assertThat(invertedTimestampCount)
+                .as(
+                        "사전 CONFIRMED 예약은 created_at <= confirmed_at < expires_at 및 updated_at >= confirmed_at 순서를 지켜야 합니다.")
+                .isZero();
+
         Instant now = clock.instant();
         EventSchedule schedule =
                 eventScheduleRepository.findById(result.scheduleId()).orElseThrow();
