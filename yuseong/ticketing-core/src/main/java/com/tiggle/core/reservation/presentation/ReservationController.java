@@ -10,7 +10,6 @@ import com.tiggle.core.reservation.application.ReservationSummary;
 import com.tiggle.core.reservation.domain.ReservationStatus;
 import jakarta.validation.Valid;
 import java.net.URI;
-import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -48,15 +47,7 @@ public class ReservationController implements ReservationControllerDocs {
             @RequestParam(defaultValue = "20") int size) {
         PageResponse<ReservationSummary> summaries =
                 reservationQueryService.getMyReservations(memberId, status, page, size);
-        List<ReservationSummaryResponse> items =
-                summaries.items().stream().map(ReservationSummaryResponse::from).toList();
-        return new PageResponse<>(
-                items,
-                summaries.page(),
-                summaries.size(),
-                summaries.totalElements(),
-                summaries.totalPages(),
-                summaries.hasNext());
+        return summaries.map(ReservationSummaryResponse::from);
     }
 
     @Override

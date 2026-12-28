@@ -36,4 +36,20 @@ class PageResponseTest {
         assertThat(response.page()).isEqualTo(2);
         assertThat(response.hasNext()).isFalse();
     }
+
+    @Test
+    @DisplayName("map 호출 시 페이지네이션 메타데이터는 유지되고 항목만 변환된다")
+    void mapTransformsItemsWhilePreservingMetadata() {
+        Page<Integer> page = new PageImpl<>(List.of(1, 2), PageRequest.of(1, 2), 5);
+        PageResponse<Integer> source = PageResponse.from(page);
+
+        PageResponse<String> mapped = source.map(value -> "item-" + value);
+
+        assertThat(mapped.items()).containsExactly("item-1", "item-2");
+        assertThat(mapped.page()).isEqualTo(1);
+        assertThat(mapped.size()).isEqualTo(2);
+        assertThat(mapped.totalElements()).isEqualTo(5);
+        assertThat(mapped.totalPages()).isEqualTo(3);
+        assertThat(mapped.hasNext()).isTrue();
+    }
 }
