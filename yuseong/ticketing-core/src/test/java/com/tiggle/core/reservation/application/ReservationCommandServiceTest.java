@@ -5,9 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
+import com.tiggle.core.auth.api.ActiveMemberLockPort;
+import com.tiggle.core.auth.domain.AuthErrorCode;
 import com.tiggle.core.common.error.BusinessException;
 import com.tiggle.core.organizer.api.HeldSeatSnapshot;
 import com.tiggle.core.organizer.api.ScheduleSeatReservationPort;
@@ -28,6 +31,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -36,6 +40,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 class ReservationCommandServiceTest {
 
     private static final Instant FIXED_NOW = Instant.parse("2026-12-26T12:00:00Z");
+
+    @Mock
+    private ActiveMemberLockPort activeMemberLockPort;
 
     @Mock
     private ScheduleSeatReservationPort scheduleSeatReservationPort;
@@ -49,8 +56,8 @@ class ReservationCommandServiceTest {
     void setUp() {
         ReservationPolicy policy = fixedPolicy(Duration.ofMinutes(5), 4);
         Clock fixedClock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
-        reservationCommandService =
-                new ReservationCommandService(scheduleSeatReservationPort, reservationRepository, policy, fixedClock);
+        reservationCommandService = new ReservationCommandService(
+                activeMemberLockPort, scheduleSeatReservationPort, reservationRepository, policy, fixedClock);
     }
 
     @Test
@@ -91,8 +98,10 @@ class ReservationCommandServiceTest {
 
         ReservationDetail detail = reservationCommandService.createReservation(command);
 
-        verify(scheduleSeatReservationPort).holdSeats(10L, List.of(1002L, 1001L), FIXED_NOW);
-        verify(reservationRepository).save(any(Reservation.class));
+        InOrder inOrder = inOrder(activeMemberLockPort, scheduleSeatReservationPort, reservationRepository);
+        inOrder.verify(activeMemberLockPort).lockActiveMember(1L);
+        inOrder.verify(scheduleSeatReservationPort).holdSeats(10L, List.of(1002L, 1001L), FIXED_NOW);
+        inOrder.verify(reservationRepository).save(any(Reservation.class));
 
         assertThat(detail.id()).isEqualTo(100L);
         assertThat(detail.scheduleId()).isEqualTo(10L);
@@ -147,13 +156,14 @@ class ReservationCommandServiceTest {
                 .extracting("errorCode")
                 .isEqualTo(ReservationErrorCode.INVALID_INPUT);
 
-        verifyNoInteractions(scheduleSeatReservationPort, reservationRepository);
+        verifyNoInteractions(activeMemberLockPort, scheduleSeatReservationPort, reservationRepository);
     }
 
     @Test
     @DisplayName("정책에 설정된 1회 최대 좌석 수를 초과하면 선점 포트를 호출하지 않고 RSV_INVALID_INPUT 예외를 던진다")
     void rejectsSeatCountExceedingConfiguredPolicyLimitBeforeCallingOrganizerPort() {
         ReservationCommandService customPolicyService = new ReservationCommandService(
+                activeMemberLockPort,
                 scheduleSeatReservationPort,
                 reservationRepository,
                 fixedPolicy(Duration.ofMinutes(5), 2),
@@ -170,7 +180,7 @@ class ReservationCommandServiceTest {
                 .extracting("errorCode")
                 .isEqualTo(ReservationErrorCode.INVALID_INPUT);
 
-        verifyNoInteractions(scheduleSeatReservationPort, reservationRepository);
+        verifyNoInteractions(activeMemberLockPort, scheduleSeatReservationPort, reservationRepository);
     }
 
     @Test
@@ -186,6 +196,27 @@ class ReservationCommandServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(ReservationErrorCode.INVALID_INPUT);
+
+        verifyNoInteractions(activeMemberLockPort, scheduleSeatReservationPort, reservationRepository);
+    }
+
+    @Test
+    @DisplayName("회원 행 잠금 중 탈퇴 예외가 발생하면 좌석 선점 포트와 예약 저장소를 호출하지 않고 그대로 전파한다")
+    void propagatesMemberLockFailureBeforeHoldingSeats() {
+        CreateReservationCommand command = CreateReservationCommand.builder()
+                .memberId(1L)
+                .scheduleId(10L)
+                .seatIds(List.of(1001L, 1002L))
+                .build();
+
+        willThrow(new BusinessException(AuthErrorCode.MEMBER_ALREADY_WITHDRAWN))
+                .given(activeMemberLockPort)
+                .lockActiveMember(1L);
+
+        assertThatThrownBy(() -> reservationCommandService.createReservation(command))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(AuthErrorCode.MEMBER_ALREADY_WITHDRAWN);
 
         verifyNoInteractions(scheduleSeatReservationPort, reservationRepository);
     }

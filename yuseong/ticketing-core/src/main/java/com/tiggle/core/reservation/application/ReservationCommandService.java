@@ -1,5 +1,6 @@
 package com.tiggle.core.reservation.application;
 
+import com.tiggle.core.auth.api.ActiveMemberLockPort;
 import com.tiggle.core.common.error.BusinessException;
 import com.tiggle.core.organizer.api.HeldSeatSnapshot;
 import com.tiggle.core.organizer.api.ScheduleSeatReservationPort;
@@ -25,6 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ReservationCommandService {
 
+    private final ActiveMemberLockPort activeMemberLockPort;
     private final ScheduleSeatReservationPort scheduleSeatReservationPort;
     private final ReservationRepository reservationRepository;
     private final ReservationPolicy reservationPolicy;
@@ -34,6 +36,9 @@ public class ReservationCommandService {
     public ReservationDetail createReservation(CreateReservationCommand command) {
         Objects.requireNonNull(command, "command must not be null");
         validateCommand(command);
+
+        // 회원 탈퇴와의 동시 경합을 막기 위해 좌석 행을 선점하기 전에 회원 행 잠금과 활성 상태 검증을 먼저 수행합니다.
+        activeMemberLockPort.lockActiveMember(command.memberId());
 
         Instant now = clock.instant();
         Instant expiresAt = now.plus(reservationPolicy.holdDuration());

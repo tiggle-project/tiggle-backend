@@ -87,7 +87,7 @@ public class MemberService {
 
         transactionTemplate.executeWithoutResult(status -> {
             Member member = memberRepository
-                    .findById(memberId)
+                    .findByIdForUpdate(memberId)
                     .orElseThrow(() -> new BusinessException(AuthErrorCode.MEMBER_NOT_FOUND));
             member.validateWithdrawable();
             for (MemberWithdrawalGuard guard : memberWithdrawalGuards) {

@@ -5,10 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.groups.Tuple.tuple;
 
 import com.tiggle.core.TestcontainersConfiguration;
+import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -25,6 +27,9 @@ class ReservationRepositoryIntegrationTest {
 
     @Autowired
     private ReservationRepository reservationRepository;
+
+    @Autowired
+    private EntityManager entityManager;
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
@@ -161,6 +166,30 @@ class ReservationRepositoryIntegrationTest {
                 """, String.class);
 
         assertThat(partialIndexDef).isNotNull().contains("WHERE").contains("PENDING");
+    }
+
+    @Test
+    @DisplayName("좌표가 섞인 순서로 저장해도 findWithSeatsById로 다시 조회하면 좌표 사전순으로 정렬된다")
+    void sortsSeatsLexicographicallyByCoordinateWhenReloaded() {
+        Reservation saved = reservationRepository.saveAndFlush(Reservation.builder()
+                .memberId(100L)
+                .scheduleId(200L)
+                .seatSnapshots(List.of(
+                        createSnapshot(1003L, "B", "2", "2", "R", 120_000),
+                        createSnapshot(1002L, "A", "1", "2", "VIP", 150_000),
+                        createSnapshot(1001L, "A", "1", "1", "VIP", 150_000)))
+                .now(NOW)
+                .expiresAt(EXPIRES_AT)
+                .build());
+        entityManager.clear();
+
+        Reservation found =
+                reservationRepository.findWithSeatsById(saved.getId()).orElseThrow();
+
+        assertThat(found.getSeats())
+                .as("API 문서 계약에 따라 DB에서 재조회한 좌석 스냅샷은 좌표 사전순(section, rowLabel, seatNumber)이어야 합니다.")
+                .extracting(ReservationSeat::getSection, ReservationSeat::getRowLabel, ReservationSeat::getSeatNumber)
+                .containsExactly(tuple("A", "1", "1"), tuple("A", "1", "2"), tuple("B", "2", "2"));
     }
 
     private Reservation saveSingleSeatReservation(Long memberId, Long scheduleId, Long seatId) {

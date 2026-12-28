@@ -144,7 +144,7 @@ class MemberServiceRoleAndWithdrawalTest {
                 .willReturn(txStatus);
 
         Member buyer = createBuyer(20L);
-        given(memberRepository.findById(20L)).willReturn(Optional.of(buyer));
+        given(memberRepository.findByIdForUpdate(20L)).willReturn(Optional.of(buyer));
         AuthenticatedMember authenticatedMember =
                 new AuthenticatedMember(20L, Role.BUYER, "at-jti-20", NOW.plusSeconds(300));
 
@@ -168,7 +168,7 @@ class MemberServiceRoleAndWithdrawalTest {
 
         Member organizer = createBuyer(21L);
         organizer.grantOrganizer();
-        given(memberRepository.findById(21L)).willReturn(Optional.of(organizer));
+        given(memberRepository.findByIdForUpdate(21L)).willReturn(Optional.of(organizer));
         AuthenticatedMember authenticatedMember =
                 new AuthenticatedMember(21L, Role.ORGANIZER, "at-jti-21", NOW.plusSeconds(300));
 
@@ -188,7 +188,7 @@ class MemberServiceRoleAndWithdrawalTest {
                 .willReturn(txStatus);
 
         Member admin = createAdmin(1L);
-        given(memberRepository.findById(1L)).willReturn(Optional.of(admin));
+        given(memberRepository.findByIdForUpdate(1L)).willReturn(Optional.of(admin));
         AuthenticatedMember authenticatedMember =
                 new AuthenticatedMember(1L, Role.ADMIN, "at-jti-admin", NOW.plusSeconds(300));
 
@@ -211,7 +211,7 @@ class MemberServiceRoleAndWithdrawalTest {
 
         Member withdrawn = createBuyer(22L);
         withdrawn.withdraw(NOW.minusSeconds(120));
-        given(memberRepository.findById(22L)).willReturn(Optional.of(withdrawn));
+        given(memberRepository.findByIdForUpdate(22L)).willReturn(Optional.of(withdrawn));
         AuthenticatedMember authenticatedMember =
                 new AuthenticatedMember(22L, Role.BUYER, "at-jti-22", NOW.plusSeconds(300));
 
@@ -231,7 +231,7 @@ class MemberServiceRoleAndWithdrawalTest {
         SimpleTransactionStatus txStatus = new SimpleTransactionStatus();
         given(transactionManager.getTransaction(any(TransactionDefinition.class)))
                 .willReturn(txStatus);
-        given(memberRepository.findById(999L)).willReturn(Optional.empty());
+        given(memberRepository.findByIdForUpdate(999L)).willReturn(Optional.empty());
         AuthenticatedMember authenticatedMember =
                 new AuthenticatedMember(999L, Role.BUYER, "at-jti-999", NOW.plusSeconds(300));
 
@@ -262,7 +262,7 @@ class MemberServiceRoleAndWithdrawalTest {
                 Clock.fixed(NOW, ZoneOffset.UTC));
 
         Member buyer = createBuyer(24L);
-        given(memberRepository.findById(24L)).willReturn(Optional.of(buyer));
+        given(memberRepository.findByIdForUpdate(24L)).willReturn(Optional.of(buyer));
         BusinessException guardException = new BusinessException(CommonErrorCode.INVALID_INPUT, "탈퇴 차단 사유");
         doThrow(guardException).when(blockingGuard).validateWithdrawable(24L);
         AuthenticatedMember authenticatedMember =
@@ -287,7 +287,7 @@ class MemberServiceRoleAndWithdrawalTest {
                 .willReturn(txStatus);
 
         Member buyer = createBuyer(23L);
-        given(memberRepository.findById(23L)).willReturn(Optional.of(buyer));
+        given(memberRepository.findByIdForUpdate(23L)).willReturn(Optional.of(buyer));
         AuthenticatedMember authenticatedMember =
                 new AuthenticatedMember(23L, Role.BUYER, "at-jti-23", NOW.plusSeconds(300));
         doThrow(new RuntimeException("Redis connection refused"))

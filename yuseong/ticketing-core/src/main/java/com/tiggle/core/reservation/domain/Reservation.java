@@ -71,7 +71,7 @@ public class Reservation extends BaseTimeEntity {
 
     @Getter(AccessLevel.NONE)
     @OneToMany(mappedBy = "reservation", cascade = CascadeType.ALL, orphanRemoval = true)
-    @OrderBy("id ASC")
+    @OrderBy("section ASC, rowLabel ASC, seatNumber ASC")
     private List<ReservationSeat> seats = new ArrayList<>();
 
     @Builder
