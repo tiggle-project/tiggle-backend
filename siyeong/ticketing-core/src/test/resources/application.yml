@@ -1,6 +1,27 @@
+# 테스트 설정. DataSource와 Redis 접속 정보는 TestcontainersConfiguration의 @ServiceConnection이 채운다.
 spring:
-  autoconfigure:
-    exclude:
-      - org.springframework.boot.autoconfigure.jdbc.DataSourceAutoConfiguration
-      - org.springframework.boot.autoconfigure.orm.jpa.HibernateJpaAutoConfiguration
-      - org.springframework.boot.autoconfigure.flyway.FlywayAutoConfiguration
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: test-google-client-id
+            client-secret: test-google-client-secret
+            scope: openid, profile, email
+
+tiggle:
+  jwt:
+    issuer: tiggle-siyeong
+    secret: test-only-secret-key-for-tiggle-siyeong-32bytes!
+    access-token-ttl: 15m
+    refresh-token-ttl: 14d
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs

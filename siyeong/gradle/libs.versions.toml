@@ -8,6 +8,7 @@ errorprone-plugin = "5.2.0"
 errorprone = "2.43.0"
 archunit = "1.5.1"
 springdoc = "2.8.8"
+jjwt = "0.12.6"
 
 [plugins]
 
@@ -54,6 +55,22 @@ postgresql = { module = "org.postgresql:postgresql" }
 flyway-core = { module = "org.flywaydb:flyway-core" }
 flyway-database-postgresql = { module = "org.flywaydb:flyway-database-postgresql" }
 
+# 인증과 토큰
+
+## 필터 체인 기반의 인증·인가 처리
+spring-boot-starter-security = { module = "org.springframework.boot:spring-boot-starter-security" }
+
+## 소셜 로그인(OAuth2 Client, OIDC) 처리
+spring-boot-starter-oauth2-client = { module = "org.springframework.boot:spring-boot-starter-oauth2-client" }
+
+## Refresh Token 저장소와 Access Token 블랙리스트에 쓰는 Redis 클라이언트
+spring-boot-starter-data-redis = { module = "org.springframework.boot:spring-boot-starter-data-redis" }
+
+## 자체 Access Token·Refresh Token 서명과 검증
+jjwt-api = { module = "io.jsonwebtoken:jjwt-api", version.ref = "jjwt" }
+jjwt-impl = { module = "io.jsonwebtoken:jjwt-impl", version.ref = "jjwt" }
+jjwt-jackson = { module = "io.jsonwebtoken:jjwt-jackson", version.ref = "jjwt" }
+
 # 코드 품질, 포맷팅, 정적 분석 ( 빌드 시 실수를 방지해줌 )
 
 ## 문법적으로는 맞지만 버그가 되기 쉬운 코드(equals/hashCode 불일치, 반환값 무시, 잘못된 포맷 문자열 등)를 컴파일 단계에서 에러/경고로 잡아냅니다.
@@ -66,6 +83,9 @@ archunit-junit5 = { module = "com.tngtech.archunit:archunit-junit5", version.ref
 
 ## JUnit5, Mockito, AssertJ, MockMvc 등 단위·통합 테스트에 필요한 기본 테스트 스택과 Gradle 실행 런처
 spring-boot-starter-test = { module = "org.springframework.boot:spring-boot-starter-test" }
+
+## 로그인한 사용자 흉내, 보안 필터가 걸린 MockMvc 테스트 지원
+spring-security-test = { module = "org.springframework.security:spring-security-test" }
 junit-platform-launcher = { module = "org.junit.platform:junit-platform-launcher" }
 
 ## Docker를 이용해 실제 PostgreSQL 컨테이너를 일회용으로 띄웠다가 테스트가 끝나면 자동으로 지워주는 도구
