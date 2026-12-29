@@ -34,7 +34,7 @@ Tiggle은 이후 `mock-pg`(M3), `notification-service`(M7), `settlement-batch`(M
 ## 4. 핵심 기술 계약 (스펙)
 
 - 입력: `eunhyeon/` 폴더에서 `./gradlew build` 실행
-- 출력: 종료 코드 0. `ticketing-core` 컴파일, 린트(Spotless, Checkstyle, Error Prone), 테스트(컨텍스트 로딩 1개, 경계 규칙 3개, OpenAPI 문서 2개, 헬스 체크 2개), bootJar 생성. 인프라 없이 통과합니다.
+- 출력: 종료 코드 0. `ticketing-core` 컴파일, 린트(Spotless, Checkstyle, Error Prone), 테스트(컨텍스트 로딩 1개, 경계 규칙 3개, OpenAPI 문서 2개, 헬스 체크 3개), bootJar 생성. 인프라 없이 통과합니다.
 - 인프라 계약: `docker compose --profile <db|redis|kafka|all> up -d`로 띄웁니다. `.env.example`을 `.env`로 복사해 두면 profile 없이 `docker compose up -d`로 셋 모두 뜹니다(M0 완료 조건, 단위 10). 포트는 `127.0.0.1`의 5432, 6379, 9092이고 `POSTGRES_PORT`, `REDIS_PORT`, `KAFKA_PORT` 환경 변수로 바꿉니다. 앱 설정(단위 8)도 같은 변수를 읽습니다.
 - 헬스 계약: Compose와 같은 이름의 Spring profile(`db`, `redis`, `kafka`, 그룹 `all`)로 앱을 띄우면 `/actuator/health`에 그 인프라만 구성 요소로 나옵니다. 하나라도 DOWN이면 전체 DOWN(503). 응답에는 이름과 상태만 있고 상세 정보는 없습니다.
 - 실행 계약: `./gradlew :ticketing-core:bootRun`으로 띄우면 8080 포트에서 `/v3/api-docs`(OpenAPI JSON)와 `/swagger-ui/index.html`(Swagger UI)이 열립니다.
@@ -344,6 +344,13 @@ eunhyeon/
   5. 끝난 뒤 임시 `.env`, 이 프로젝트의 컨테이너·볼륨, 8080 포트가 남지 않음. 다른 프로젝트 컨테이너는 그대로
   6. `./gradlew build` 그대로 통과, 변경이 `eunhyeon/` 안에만 있고 `git diff --check` 통과
 
+### 단위 11. Kafka 클라이언트 생성 실패도 DOWN으로 처리 — done(PR #8 리뷰 반영)
+
+- 계기: PR #8의 CodeRabbit 지적. 브로커 주소가 해석할 수 없는 호스트면 `AdminClient.create()`가 `KafkaException`을 던지는데, 이 호출이 `try` 밖에 있어 헬스 응답이 DOWN이 아니라 오류로 끝난다는 내용입니다.
+- 확인: 재현 테스트(`spring.kafka.bootstrap-servers=broker.invalid:9092`)를 먼저 써서 `KafkaException: Failed to create new KafkaAdminClient`로 실패하는 것을 봤습니다. 기존 테스트(`127.0.0.1:1`)는 생성 뒤의 연결 실패만 봐서 이 경로를 잡지 못했습니다.
+- 변경: `KafkaHealthIndicator.health()`에서 클라이언트 생성을 `try`로 감싸 실패하면 DOWN을 돌려줍니다. 확인 로직은 private `check()`로 옮겼고 닫는 동작은 그대로입니다. `HealthEndpointTest`에 `WithKafkaProfileAndUnresolvableBroker`를 추가했습니다.
+- 검증(2026-12-29): `POSTGRES_PORT=1 REDIS_PORT=1 KAFKA_PORT=1 ./gradlew build --no-daemon` 종료 코드 0, 테스트 9개 failures=0, errors=0. `git diff --check` 통과
+
 ## 6. 검증 상태
 
 2026-12-17, HEAD `1c45f93` + 단위 8 작업 트리, 로컬(Windows, JDK 21.0.10, Git Bash) 기준입니다. 단위별 위반 주입 검증은 5절에 있습니다.
@@ -369,4 +376,4 @@ eunhyeon/
 
 ## 8. 바로 다음 채팅 작업 (pending)
 
-- PR #8 리뷰 대응: CodeRabbit 지적 1건(`KafkaHealthIndicator`에서 클라이언트 생성 실패 시 예외가 그대로 나감)을 재현 테스트로 먼저 확인한 뒤 처리 여부를 정합니다. 그다음 개인 작업 6(스파이크)
+- PR #8 리뷰와 머지 대기. CodeRabbit 지적 1건은 단위 11로 반영했습니다. M1-1은 [m1-1-handoff.md](m1-1-handoff.md)에서 이어 갑니다. 개인 작업 6(스파이크)은 M1-1 단위 1(Testcontainers) 결과를 시연 재료로 씁니다.

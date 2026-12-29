@@ -8,6 +8,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import org.apache.kafka.clients.admin.AdminClient;
 import org.apache.kafka.clients.admin.AdminClientConfig;
+import org.apache.kafka.common.KafkaException;
 import org.springframework.boot.actuate.autoconfigure.health.ConditionalOnEnabledHealthIndicator;
 import org.springframework.boot.actuate.health.Health;
 import org.springframework.boot.actuate.health.HealthIndicator;
@@ -34,7 +35,17 @@ class KafkaHealthIndicator implements HealthIndicator {
 
     @Override
     public Health health() {
-        AdminClient client = AdminClient.create(adminConfig);
+        AdminClient client;
+        try {
+            client = AdminClient.create(adminConfig);
+        } catch (KafkaException e) {
+            // 주소를 해석하지 못하면 클라이언트를 만드는 단계에서 실패한다.
+            return Health.down(e).build();
+        }
+        return check(client);
+    }
+
+    private Health check(AdminClient client) {
         try {
             client.describeCluster().clusterId().get(TIMEOUT_MS, TimeUnit.MILLISECONDS);
             return Health.up().build();

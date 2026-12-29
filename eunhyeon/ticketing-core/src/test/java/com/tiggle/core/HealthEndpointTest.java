@@ -53,4 +53,23 @@ class HealthEndpointTest {
                     .andExpect(jsonPath("$.components.kafka.details").doesNotExist());
         }
     }
+
+    // 해석할 수 없는 호스트면 Kafka 클라이언트를 만드는 단계에서 실패한다.
+    @Nested
+    @SpringBootTest(properties = "spring.kafka.bootstrap-servers=broker.invalid:9092")
+    @AutoConfigureMockMvc
+    @ActiveProfiles("kafka")
+    class WithKafkaProfileAndUnresolvableBroker {
+
+        @Autowired
+        private MockMvc mockMvc;
+
+        @Test
+        void healthIsDownWhenKafkaClientCannotBeCreated() throws Exception {
+            mockMvc.perform(get("/actuator/health"))
+                    .andExpect(status().isServiceUnavailable())
+                    .andExpect(jsonPath("$.status").value("DOWN"))
+                    .andExpect(jsonPath("$.components.kafka.status").value("DOWN"));
+        }
+    }
 }
