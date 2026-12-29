@@ -39,6 +39,11 @@
   - **배경과 내용**: 주최자 내 행사 목록 조회(`GET /api/v1/organizer/events`)는 `WHERE organizer_id = ?` 조건과 기본 정렬 `ORDER BY created_at DESC, id DESC`를 실행하지만, 현재 `events` 테이블에는 단일 컬럼 인덱스 `idx_events_organizer_id (organizer_id)`만 남아 있어 기본 목록 조회 시 별도의 정렬 단계가 필요합니다. 대량 행사 데이터를 시딩한 환경에서 `EXPLAIN (ANALYZE, BUFFERS)`로 실제 정렬 비용을 측정하고, 병목이 확인되면 `V7` 이상 Flyway 마이그레이션으로 `(organizer_id, created_at DESC, id DESC)` 복합 인덱스를 추가하면서 선두 컬럼이 겹치는 기존 `idx_events_organizer_id`를 제거하는 방안을 검토합니다.
   - **완료 조건**: 대량 데이터 기준 `EXPLAIN (ANALYZE, BUFFERS)` 전후 실행 계획과 실측 수치를 문서화하고, 현행 유지 또는 복합 인덱스 마이그레이션 반영 결과를 기록합니다.
 
+- **BL-013 (`open`)**: `BenchDataSeeder.readSeededSeats()`의 `HOT` 분포 `SOLD` 좌석 이중 메모리 적재 개선
+  - **출처**: PR `#7` 코드 리뷰 `P3`, [BenchDataSeeder.java](../ticketing-core/src/main/java/com/tiggle/core/bench/BenchDataSeeder.java)
+  - **배경과 내용**: `HOT` 분포로 대량 좌석(예: 20만 석 이상)을 시딩할 때 `readSeededSeats()`가 모든 `SOLD` 좌석을 `soldSeats` 리스트에 담고, `insertConfirmedReservations()`가 다시 `reservationSeatRows` 리스트에 복사해 힙 사용량이 두 배로 늘어납니다. `M4` 성능 측정에서 대량 시딩을 수행할 때 배치 단위로 소비하도록 구조를 정리합니다.
+  - **완료 조건**: `HOT` 분포 대량 시딩에서 중간 `reservationSeatRows` 전체 적재가 제거되고 `BenchDataSeederIntegrationTest`가 통과합니다.
+
 ### M3-2 Outbox와 Kafka
 
 - **BL-003 (`open`)**: 회원 탈퇴(`AUTH-05`) 이벤트 Outbox 및 Kafka 발행 연결

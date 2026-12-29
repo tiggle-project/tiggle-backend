@@ -34,6 +34,9 @@ public class BenchDataSeeder {
     public static final String BENCH_MEMBER_PREFIX = "bench-";
     public static final String BENCH_EVENT_TITLE_PREFIX = "[BENCH] ";
 
+    private static final String BENCH_MEMBER_LIKE = BENCH_MEMBER_PREFIX + "%";
+    private static final String BENCH_EVENT_TITLE_LIKE = BENCH_EVENT_TITLE_PREFIX + "%";
+
     private static final String SOCIAL_PROVIDER_GOOGLE = "GOOGLE";
     private static final String ORGANIZER_PROVIDER_ID = BENCH_MEMBER_PREFIX + "organizer";
     private static final String SOLD_HOLDER_PROVIDER_ID = BENCH_MEMBER_PREFIX + "sold-holder";
@@ -123,41 +126,62 @@ public class BenchDataSeeder {
                 .build();
     }
 
-    /** 로컬 개발 데이터를 보호하기 위해 벤치마크 접두어가 붙은 데이터만 외래 키의 역순으로 삭제합니다. */
+    /** 로컬 개발 데이터를 보호하기 위해 비벤치마크 참조를 먼저 차단한 뒤 벤치마크 접두어 데이터만 외래 키의 역순으로 삭제합니다. */
     private void deleteExistingBenchData() {
-        String memberLike = BENCH_MEMBER_PREFIX + "%";
-        String eventLike = BENCH_EVENT_TITLE_PREFIX + "%";
+        validateNoNonBenchReferences();
 
-        String targetMemberIds = "SELECT id FROM members WHERE provider_id LIKE ?";
-        String targetEventIds = "SELECT id FROM events WHERE title LIKE ? OR organizer_id IN (" + targetMemberIds + ")";
+        String targetEventIds = "SELECT id FROM events WHERE title LIKE ?";
         String targetScheduleIds = "SELECT id FROM event_schedules WHERE event_id IN (" + targetEventIds + ")";
-        String targetReservationIds = "SELECT id FROM reservations WHERE schedule_id IN (" + targetScheduleIds
-                + ") OR member_id IN (" + targetMemberIds + ")";
+        String targetReservationIds = "SELECT id FROM reservations WHERE schedule_id IN (" + targetScheduleIds + ")";
 
         jdbcTemplate.update(
                 "DELETE FROM reservation_seats WHERE reservation_id IN (" + targetReservationIds + ")",
-                eventLike,
-                memberLike,
-                memberLike);
+                BENCH_EVENT_TITLE_LIKE);
         jdbcTemplate.update(
-                "DELETE FROM reservations WHERE schedule_id IN (" + targetScheduleIds + ") OR member_id IN ("
-                        + targetMemberIds + ")",
-                eventLike,
-                memberLike,
-                memberLike);
+                "DELETE FROM reservations WHERE schedule_id IN (" + targetScheduleIds + ")", BENCH_EVENT_TITLE_LIKE);
         jdbcTemplate.update(
-                "DELETE FROM seats WHERE schedule_id IN (" + targetScheduleIds + ")", eventLike, memberLike);
+                "DELETE FROM seats WHERE schedule_id IN (" + targetScheduleIds + ")", BENCH_EVENT_TITLE_LIKE);
         jdbcTemplate.update(
-                "DELETE FROM seat_grades WHERE schedule_id IN (" + targetScheduleIds + ")", eventLike, memberLike);
+                "DELETE FROM seat_grades WHERE schedule_id IN (" + targetScheduleIds + ")", BENCH_EVENT_TITLE_LIKE);
         jdbcTemplate.update(
-                "DELETE FROM event_images WHERE event_id IN (" + targetEventIds + ")", eventLike, memberLike);
+                "DELETE FROM event_images WHERE event_id IN (" + targetEventIds + ")", BENCH_EVENT_TITLE_LIKE);
         jdbcTemplate.update(
-                "DELETE FROM event_schedules WHERE event_id IN (" + targetEventIds + ")", eventLike, memberLike);
-        jdbcTemplate.update(
-                "DELETE FROM events WHERE title LIKE ? OR organizer_id IN (" + targetMemberIds + ")",
-                eventLike,
-                memberLike);
-        jdbcTemplate.update("DELETE FROM members WHERE provider_id LIKE ?", memberLike);
+                "DELETE FROM event_schedules WHERE event_id IN (" + targetEventIds + ")", BENCH_EVENT_TITLE_LIKE);
+        jdbcTemplate.update("DELETE FROM events WHERE title LIKE ?", BENCH_EVENT_TITLE_LIKE);
+        jdbcTemplate.update("DELETE FROM members WHERE provider_id LIKE ?", BENCH_MEMBER_LIKE);
+    }
+
+    /** 일반 행사와 좌석의 고아 데이터 생성을 막기 위해 벤치마크 회원이 일반 행사에 연결된 예약이나 행사를 보유했는지 사전에 검사합니다. */
+    private void validateNoNonBenchReferences() {
+        Integer crossEventReservationCount =
+                jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM reservations r
+                WHERE r.member_id IN (SELECT id FROM members WHERE provider_id LIKE ?)
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM event_schedules es
+                      JOIN events e ON e.id = es.event_id
+                      WHERE es.id = r.schedule_id
+                        AND e.title LIKE ?
+                  )
+                """, Integer.class, BENCH_MEMBER_LIKE, BENCH_EVENT_TITLE_LIKE);
+        if (crossEventReservationCount != null && crossEventReservationCount > 0) {
+            throw new IllegalStateException(
+                    "벤치마크 회원이 일반 행사에 보유한 예약이 " + crossEventReservationCount + "건 존재하여 시딩을 중단합니다.");
+        }
+
+        Integer nonBenchOwnedEventCount =
+                jdbcTemplate.queryForObject("""
+                SELECT COUNT(*)
+                FROM events e
+                WHERE e.organizer_id IN (SELECT id FROM members WHERE provider_id LIKE ?)
+                  AND e.title NOT LIKE ?
+                """, Integer.class, BENCH_MEMBER_LIKE, BENCH_EVENT_TITLE_LIKE);
+        if (nonBenchOwnedEventCount != null && nonBenchOwnedEventCount > 0) {
+            throw new IllegalStateException(
+                    "벤치마크 회원이 주최자로 소유한 일반 행사가 " + nonBenchOwnedEventCount + "건 존재하여 시딩을 중단합니다.");
+        }
     }
 
     private long insertSingleMember(String providerId, String email, String name, String role, Timestamp nowTimestamp) {
@@ -170,10 +194,19 @@ public class BenchDataSeeder {
         return Objects.requireNonNull(id, "inserted member id must not be null");
     }
 
+    /** 배치 청크 사이에 동시 회원 가입이 끼어들어도 연속된 구매자 ID 범위를 유지하기 위해 시퀀스 ID를 미리 할당해 삽입합니다. */
     private BuyerIdRange insertBuyers(int buyerCount, int batchSize, Timestamp nowTimestamp) {
+        List<Long> buyerIds = jdbcTemplate.queryForList(
+                "SELECT nextval(pg_get_serial_sequence('members', 'id')) FROM generate_series(1, ?)",
+                Long.class,
+                buyerCount);
+        BuyerIdRange buyerIdRange = validateContiguousBuyerIds(buyerIds, buyerCount);
+
         String sql = """
-                INSERT INTO members (provider, provider_id, email, name, role, status, version, created_at, updated_at)
-                VALUES (?, ?, ?, ?, 'BUYER', 'ACTIVE', 0, ?, ?)
+                INSERT INTO members (
+                    id, provider, provider_id, email, name, role, status, version, created_at, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, 'BUYER', 'ACTIVE', 0, ?, ?)
                 """;
         for (int start = 0; start < buyerCount; start += batchSize) {
             int chunkStart = start;
@@ -181,14 +214,16 @@ public class BenchDataSeeder {
             jdbcTemplate.batchUpdate(sql, new BatchPreparedStatementSetter() {
                 @Override
                 public void setValues(PreparedStatement ps, int i) throws SQLException {
-                    int number = chunkStart + i + 1;
+                    int index = chunkStart + i;
+                    int number = index + 1;
                     String suffix = String.format("%06d", number);
-                    ps.setString(1, SOCIAL_PROVIDER_GOOGLE);
-                    ps.setString(2, BUYER_PROVIDER_PREFIX + suffix);
-                    ps.setString(3, "bench-buyer-" + suffix + "@tiggle.test");
-                    ps.setString(4, "벤치마크 구매자 " + suffix);
-                    ps.setTimestamp(5, nowTimestamp);
+                    ps.setLong(1, buyerIds.get(index));
+                    ps.setString(2, SOCIAL_PROVIDER_GOOGLE);
+                    ps.setString(3, BUYER_PROVIDER_PREFIX + suffix);
+                    ps.setString(4, "bench-buyer-" + suffix + "@tiggle.test");
+                    ps.setString(5, "벤치마크 구매자 " + suffix);
                     ps.setTimestamp(6, nowTimestamp);
+                    ps.setTimestamp(7, nowTimestamp);
                 }
 
                 @Override
@@ -198,15 +233,25 @@ public class BenchDataSeeder {
             });
         }
 
-        return jdbcTemplate.queryForObject(
-                """
-                SELECT MIN(id) AS first_id, MAX(id) AS last_id
-                FROM members
-                WHERE provider = ? AND provider_id LIKE ? AND status = 'ACTIVE'
-                """,
-                (rs, rowNum) -> new BuyerIdRange(rs.getLong("first_id"), rs.getLong("last_id")),
-                SOCIAL_PROVIDER_GOOGLE,
-                BUYER_PROVIDER_PREFIX + "%");
+        return buyerIdRange;
+    }
+
+    /** 매니페스트에 비연속 구매자 ID 범위가 기록되지 않도록 사전 할당된 ID 목록의 개수와 연속성을 검증합니다. */
+    private static BuyerIdRange validateContiguousBuyerIds(List<Long> buyerIds, int buyerCount) {
+        if (buyerIds.size() != buyerCount) {
+            throw new IllegalStateException("사전 할당된 벤치마크 구매자 ID의 개수가 요청한 구매자 수와 일치하지 않습니다. expected=" + buyerCount
+                    + ", actual=" + buyerIds.size());
+        }
+        long firstId = Objects.requireNonNull(buyerIds.getFirst(), "buyer id must not be null");
+        for (int i = 0; i < buyerCount; i++) {
+            Long id = buyerIds.get(i);
+            long expectedId = firstId + i;
+            if (id == null || id != expectedId) {
+                throw new IllegalStateException("사전 할당된 벤치마크 구매자 ID가 연속되지 않아 시딩을 중단합니다. firstId=" + firstId
+                        + ", expectedId=" + expectedId + ", actualId=" + id);
+            }
+        }
+        return new BuyerIdRange(firstId, buyerIds.getLast());
     }
 
     private long insertBenchEvent(long organizerId, BenchDistribution distribution, Timestamp nowTimestamp) {

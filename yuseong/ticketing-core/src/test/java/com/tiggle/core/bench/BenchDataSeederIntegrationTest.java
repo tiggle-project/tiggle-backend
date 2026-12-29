@@ -1,6 +1,7 @@
 package com.tiggle.core.bench;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tiggle.core.TestcontainersConfiguration;
@@ -92,6 +93,73 @@ class BenchDataSeederIntegrationTest {
             assertNonBenchFixtureIntact(nonBench);
         } finally {
             deleteNonBenchFixture(nonBench);
+        }
+    }
+
+    @Test
+    @DisplayName("벤치마크 회원이 일반 행사에 예약을 보유하면 고아 좌석 방지를 위해 시딩을 중단하고 일반 데이터를 보존한다")
+    void abortsWhenBenchMemberHoldsNonBenchEventReservation() {
+        NonBenchIds nonBench = insertNonBenchFixture();
+        CrossEventReservationIds crossIds = insertBenchMemberReservationOnNonBenchSchedule(nonBench);
+
+        try {
+            BenchSeedProperties properties = BenchSeedProperties.builder()
+                    .autoRun(false)
+                    .distribution(BenchDistribution.SPREAD)
+                    .buyerCount(10)
+                    .totalSeats(20)
+                    .hotAvailableSeats(5)
+                    .batchSize(10)
+                    .build();
+
+            assertThatThrownBy(() -> benchDataSeeder.seed(properties))
+                    .as("벤치마크 회원이 일반 행사에 예약을 보유하면 시딩이 예외로 중단되어야 합니다.")
+                    .isInstanceOf(IllegalStateException.class);
+
+            assertNonBenchFixtureIntact(nonBench);
+            assertThat(jdbcTemplate.queryForObject(
+                            "SELECT COUNT(*) FROM reservations WHERE id = ?", Integer.class, crossIds.reservationId()))
+                    .as("일반 행사에 걸린 벤치마크 회원의 예약이 삭제되면 안 됩니다.")
+                    .isEqualTo(1);
+            assertThat(jdbcTemplate.queryForObject(
+                            "SELECT status FROM seats WHERE id = ?", String.class, crossIds.seatId()))
+                    .as("예약이 연결된 일반 행사 좌석은 HELD 상태를 유지해야 합니다.")
+                    .isEqualTo("HELD");
+        } finally {
+            deleteCrossEventReservation(crossIds);
+            deleteNonBenchFixture(nonBench);
+        }
+    }
+
+    @Test
+    @DisplayName("벤치마크 회원이 일반 행사를 주최자로 소유하면 시딩을 중단하고 일반 행사와 회원을 보존한다")
+    void abortsWhenBenchMemberOwnsNonBenchEvent() {
+        BenchOwnedNonBenchEventIds ownedIds = insertBenchOrganizerNonBenchEvent();
+
+        try {
+            BenchSeedProperties properties = BenchSeedProperties.builder()
+                    .autoRun(false)
+                    .distribution(BenchDistribution.SPREAD)
+                    .buyerCount(10)
+                    .totalSeats(20)
+                    .hotAvailableSeats(5)
+                    .batchSize(10)
+                    .build();
+
+            assertThatThrownBy(() -> benchDataSeeder.seed(properties))
+                    .as("벤치마크 회원이 일반 행사를 주최자로 소유하면 시딩이 예외로 중단되어야 합니다.")
+                    .isInstanceOf(IllegalStateException.class);
+
+            assertThat(jdbcTemplate.queryForObject(
+                            "SELECT COUNT(*) FROM events WHERE id = ?", Integer.class, ownedIds.eventId()))
+                    .as("벤치마크 회원이 소유한 일반 행사가 삭제되면 안 됩니다.")
+                    .isEqualTo(1);
+            assertThat(jdbcTemplate.queryForObject(
+                            "SELECT COUNT(*) FROM members WHERE id = ?", Integer.class, ownedIds.benchOrganizerId()))
+                    .as("일반 행사를 소유한 벤치마크 회원이 삭제되면 안 됩니다.")
+                    .isEqualTo(1);
+        } finally {
+            deleteBenchOrganizerNonBenchEvent(ownedIds);
         }
     }
 
@@ -311,6 +379,75 @@ class BenchDataSeederIntegrationTest {
         jdbcTemplate.update("DELETE FROM members WHERE id = ?", ids.memberId());
     }
 
+    private CrossEventReservationIds insertBenchMemberReservationOnNonBenchSchedule(NonBenchIds nonBench) {
+        Timestamp now = Timestamp.from(clock.instant());
+        Long benchMemberId = jdbcTemplate.queryForObject("""
+                INSERT INTO members (provider, provider_id, email, name, role, status, version, created_at, updated_at)
+                VALUES ('GOOGLE', 'bench-cross-buyer', 'bench-cross@tiggle.test', '교차 예약 회원', 'BUYER', 'ACTIVE', 0, ?, ?)
+                RETURNING id
+                """, Long.class, now, now);
+        Long seatId = jdbcTemplate.queryForObject("""
+                INSERT INTO seats (
+                    schedule_id, seat_grade_id, section, row_label, seat_number, status, created_at, updated_at
+                )
+                VALUES (?, ?, 'A', 'R01', 'S002', 'HELD', ?, ?)
+                RETURNING id
+                """, Long.class, nonBench.scheduleId(), nonBench.gradeId(), now, now);
+        Long reservationId = jdbcTemplate.queryForObject(
+                """
+                INSERT INTO reservations (
+                    member_id, schedule_id, status, total_amount, expires_at, version, created_at, updated_at
+                )
+                VALUES (?, ?, 'PENDING', 100000, ?, 0, ?, ?)
+                RETURNING id
+                """,
+                Long.class,
+                benchMemberId,
+                nonBench.scheduleId(),
+                Timestamp.from(clock.instant().plus(Duration.ofMinutes(5))),
+                now,
+                now);
+        jdbcTemplate.update("""
+                INSERT INTO reservation_seats (
+                    reservation_id, seat_id, section, row_label, seat_number, seat_grade_name, price,
+                    created_at, updated_at
+                )
+                VALUES (?, ?, 'A', 'R01', 'S002', 'R', 100000, ?, ?)
+                """, reservationId, seatId, now, now);
+        return new CrossEventReservationIds(benchMemberId, seatId, reservationId);
+    }
+
+    private void deleteCrossEventReservation(CrossEventReservationIds ids) {
+        jdbcTemplate.update("DELETE FROM reservation_seats WHERE reservation_id = ?", ids.reservationId());
+        jdbcTemplate.update("DELETE FROM reservations WHERE id = ?", ids.reservationId());
+        jdbcTemplate.update("DELETE FROM seats WHERE id = ?", ids.seatId());
+        jdbcTemplate.update("DELETE FROM members WHERE id = ?", ids.benchMemberId());
+    }
+
+    private BenchOwnedNonBenchEventIds insertBenchOrganizerNonBenchEvent() {
+        Timestamp now = Timestamp.from(clock.instant());
+        Long benchOrganizerId = jdbcTemplate.queryForObject("""
+                INSERT INTO members (provider, provider_id, email, name, role, status, version, created_at, updated_at)
+                VALUES ('GOOGLE', 'bench-cross-organizer', 'bench-cross-org@tiggle.test', '교차 주최자', 'ORGANIZER', 'ACTIVE', 0, ?, ?)
+                RETURNING id
+                """, Long.class, now, now);
+        Long eventId = jdbcTemplate.queryForObject("""
+                INSERT INTO events (organizer_id, title, description, venue, category, version, created_at, updated_at)
+                VALUES (?, '일반 개발용 수동 콘서트', '벤치마크 계정이 생성한 일반 행사입니다.', '일반 홀', 'CONCERT', 0, ?, ?)
+                RETURNING id
+                """, Long.class, benchOrganizerId, now, now);
+        return new BenchOwnedNonBenchEventIds(benchOrganizerId, eventId);
+    }
+
+    private void deleteBenchOrganizerNonBenchEvent(BenchOwnedNonBenchEventIds ids) {
+        jdbcTemplate.update("DELETE FROM events WHERE id = ?", ids.eventId());
+        jdbcTemplate.update("DELETE FROM members WHERE id = ?", ids.benchOrganizerId());
+    }
+
     private record NonBenchIds(
             Long memberId, Long eventId, Long scheduleId, Long gradeId, Long seatId, Long reservationId) {}
+
+    private record CrossEventReservationIds(Long benchMemberId, Long seatId, Long reservationId) {}
+
+    private record BenchOwnedNonBenchEventIds(Long benchOrganizerId, Long eventId) {}
 }
