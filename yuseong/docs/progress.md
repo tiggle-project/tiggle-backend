@@ -13,8 +13,8 @@
 - ✅ **M0 기반 준비**: [m0.md](work-units/m0.md) (PR `#1` 머지 완료)
 - ✅ **M1-1 회원, 인증 및 권한**: [m1-1.md](work-units/m1-1.md) (U1부터 U12까지 구현, CodeRabbit 리뷰 반영 및 PR `#3` 머지 완료)
 - ✅ **M1-2 주최자 백오피스**: [m1-2.md](work-units/m1-2.md) (U1부터 U17까지 구현, 코드 리뷰 반영 및 PR `#6` 머지 완료)
-- ✅ **M1-3 좌석 조회와 예약**: [m1-3.md](work-units/m1-3.md) (U1부터 U10까지 구현, 리팩터링과 하네스 정비 및 PR 전 전체 테스트 검증 완료, PR 생성)
-- ⬜ **M2 동시성 1차**
+- ✅ **M1-3 좌석 조회와 예약**: [m1-3.md](work-units/m1-3.md) (U1부터 U12까지 구현, PR `#7` 코드 리뷰 반영 및 머지 완료)
+- 🟦 **M2 동시성 1차**: [m2.md](work-units/m2.md) (착수 문서 수립 완료, U1 착수 대기)
 - ⬜ **M3-1 Redis Lua 선점과 TTL 만료**
 - ⬜ **M3-2 Outbox와 Kafka**
 - ⬜ **M3-3 결제(mock PG)**
@@ -31,6 +31,7 @@
 
 ## 최근 변경
 
+- 2026-12-29: `M1-3` PR `#7`(`U11`, `U12` 코드 리뷰 후속 포함)의 `main` 머지(`2cb4101`)를 반영하고, `feat/yuseong-m2` 브랜치에서 확정된 설계 결정에 따라 `M2` 작업 단위([m2.md](work-units/m2.md)), 테스트 시나리오([m2.md](test-scenarios/m2.md)), 핸드오프([handoff-m2-1.md](handoff/handoff-m2-1.md))를 수립했습니다.
 - 2026-12-29: `M1-3` 코드 리뷰 후속(`U9` `23cc9a3`, `U10` `a154c08`), 테스트 명명 통일(`049cffd`), 결과 `record`와 `presentation` 계층의 `@Entity` 의존 차단 리팩터링(`fca936f`, `64b38e6`, `7d55b2f`, `bd9f227`), 하네스 문서 반영(`d099f28`) 및 PR 생성 전 전체 검증(`./gradlew check --no-daemon`, 68개 클래스의 525개 테스트 통과)을 마치고 PR 생성을 위해 현황판을 최신화했습니다.
 - 2026-12-28: M1-3 마지막 단위인 U8(`BENCH-01` `bench-seed` 프로파일 배치 시더와 `scripts/seed-bench-data.sh` 래퍼, `Taskfile.yml`의 `bench:seed` 태스크, `5cb068e`) 구현과 마감 전체 테스트 검증(`./gradlew check --no-daemon`, 65개 클래스의 516개 테스트 통과)을 마쳐 M1-3을 완료 상태로 전환했습니다.
 - 2026-12-28: M1-3 U7(`AUTH-05`, `BL-001` `MemberWithdrawalGuard` 포트 도입 및 진행 중 예약 탈퇴 차단) 구현과 검증을 완료하고 `BL-001`과 `BL-009`(`U1`, `U2`, `U4` 반영 완료)를 `done`으로 갱신했습니다. 앞서 U1(`eba2017`), U2(`43283da`), U3(`7ec0826`, `b024209`), U4(`3f9da42`, `dbba78a`), U5(`ead8f4d`), U6(`b24c411`) 및 쓰기 전용 서비스 트랜잭션 규칙 정비(`52f4d50`)까지 완료했습니다.
