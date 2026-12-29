@@ -17,9 +17,9 @@
 
 - Issue: 없음(2026-12-17 `gh issue list` 결과 0건, 실제 확인)
 - 브랜치: `feat/eunhyeon-m0`, 작업 위치 `C:\tiggle`
-- 시작 HEAD: `69bebee`
-- 기록 시점 HEAD: `72bee9e`(단위 8). 이 문서를 고친 커밋은 이 값보다 하나 뒤입니다. 원격에 push하지 않음, PR 없음(로컬 판단)
-- 단위별 커밋: 단위 1 `e07a543`, 단위 2 `fb5a02d`, 단위 3 `c9cd9df`, 단위 4 `d346503`, 핸드오프 정리 `3db1ebf`, 단위 5 `ee10a50`, 핸드오프 최신화 `5f36dcb`, 단위 6 `8627265`, 단위 7 `d4dbd08`, 단위 8 `72bee9e`
+- 시작 HEAD: `69bebee`. 2026-12-29에 `origin/main`(`aeed186`) 위로 rebase해서 아래 해시는 rebase 뒤의 값입니다. `docs/progress.md` 충돌은 두 칸을 모두 살려 해결했습니다.
+- 기록 시점 HEAD: `26249b4`(AGENTS.md 추가). 이 문서를 고친 커밋은 이 값보다 하나 뒤입니다. 원격에 push하지 않음, PR 없음(로컬 판단)
+- 단위별 커밋: 단위 1 `2c2e64f`, 단위 2 `b4f95f7`, 단위 3 `b160187`, 단위 4 `962161b`, 핸드오프 정리 `4b183e4`, 단위 5 `07854cf`, 핸드오프 최신화 `ee157b9`, 단위 6 `e662ff4`, 단위 7 `1c45f93`, 단위 8 `2eed2d5`, 단위 9 `efa4ebb`, 단위 10 `8c8a7d9`, progress.md 갱신 `b203001`, AGENTS.md `26249b4`
 
 ## 2. 목표와 범위
 
@@ -104,19 +104,19 @@ eunhyeon/
   - 단위 하나를 구현하면 커밋 전에 diff를 보여 주고, 리뷰 후 허락받아 커밋합니다.
   - push와 PR은 내용을 먼저 보여 준 뒤에 합니다.
 
-### 단위 1. Gradle 멀티모듈 골격 — done `e07a543`
+### 단위 1. Gradle 멀티모듈 골격 — done `2c2e64f`
 
 - 변경: `.gitattributes`, 래퍼(`gradlew`, `gradlew.bat`, `gradle/wrapper/*`), `gradle/libs.versions.toml`, `settings.gradle.kts`, `ticketing-core/build.gradle.kts`, `TicketingCoreApplication.java`, `TicketingCoreApplicationTests.java`
 - 핵심 결정: 래퍼는 로컬 캐시의 Gradle 8.14.4로 생성. 저장소를 `settings.gradle.kts`에서 `FAIL_ON_PROJECT_REPOS`로 강제. 테스트는 `@SpringBootTest` 컨텍스트 로딩 1개
 - 한계: 웹 서버, DB 없음
 
-### 단위 2. 공통 빌드 설정을 루트로 옮기기 — done `fb5a02d`
+### 단위 2. 공통 빌드 설정을 루트로 옮기기 — done `b4f95f7`
 
 - 변경: `build.gradle.kts`(새로 만듦), `ticketing-core/build.gradle.kts`
 - 핵심 결정: `apply false` + `subprojects {}`. `subprojects` 안에서는 `java {}` 단축 문법을 쓸 수 없어 `extensions.configure<JavaPluginExtension>`을 사용
 - 근거: 동작을 바꾸지 않는 리팩터링. 전후 `runtimeClasspath`·`testRuntimeClasspath` 의존성 출력이 같음을 `diff`로 확인
 
-### 단위 3. 린트 도구(Spotless, Checkstyle, Error Prone) — done `c9cd9df`
+### 단위 3. 린트 도구(Spotless, Checkstyle, Error Prone) — done `b160187`
 
 - 변경: `gradle/libs.versions.toml`, `build.gradle.kts`, `config/checkstyle/checkstyle.xml`(새로 만듦)
 - 핵심 결정
@@ -126,7 +126,7 @@ eunhyeon/
 - 검증: 위반 코드를 넣어 확인한 뒤 지움. 포맷 위반·미사용 import → `spotlessJavaCheck FAILED`, `*` import·`main`의 밑줄 메서드 이름 → `checkstyleMain FAILED`, `"a".equals(Integer)` → 경고만 나오고 빌드 성공(`main`, `test` 모두), 테스트 메서드 밑줄 이름 → 통과
 - 보류: Error Prone `disableWarningsInGeneratedCode`는 어노테이션 프로세서(예: QueryDSL)를 들일 때 추가. Checkstyle `SuppressWarningsFilter`는 첫 예외가 필요할 때 추가
 
-### 단위 4. 도메인 패키지와 경계 규칙 — done `d346503`
+### 단위 4. 도메인 패키지와 경계 규칙 — done `962161b`
 
 - 변경: `gradle/libs.versions.toml`(ArchUnit), `ticketing-core/build.gradle.kts`(테스트 의존성), `api` 인터페이스 6개, `architecture/DomainBoundaryArchTest.java`(새로 만듦)
 - 사용자 결정: 경계 규칙은 공개 창구 방식(선택지 A), 도메인 사이 순환 참조 금지 포함
@@ -142,7 +142,7 @@ eunhyeon/
 - 검증: 위반 코드를 넣어 확인한 뒤 지움. `auth` → `reservation` 내부, 루트 → `auth` 내부는 규칙 1만 실패. `ReservationApi`가 내부 클래스 반환은 규칙 2만 실패. `reservation` ↔ `organizer` 상호 `api` 참조는 규칙 3만 실패. `auth` → `reservation.api`만 참조하면 모두 통과
 - 한계: 도메인 내부 하위 패키지와 `common`은 아직 없음. `common`이 생기면 "`common`은 어떤 도메인에도 의존하지 않는다" 규칙을 같은 테스트에 추가
 
-### 단위 5. 경계 규칙 ADR — done `ee10a50`
+### 단위 5. 경계 규칙 ADR — done `07854cf`
 
 - 구현 결과: [ADR-001](../adr/ADR-001-domain-boundary.md)을 템플릿 형식으로 썼습니다. 리뷰 제안을 받아 "운영 원칙"에 두 가지를 넣었습니다. `api`에는 인터페이스·DTO·예외만 두고 구현은 도메인 내부에 둔다는 것, `common`·`config` 같은 최상위 패키지도 규칙 1에서 도메인 밖이라는 것입니다. 내부 하위 패키지 이름은 M1에서 정하므로 적지 않았습니다.
 - 검증(2026-12-17, 스크립트): 규칙 문장이 테스트 주석과 같음, 테스트 이름 3개·도메인 6개·검사 범위(`main`만)·슬라이스 패턴이 테스트와 일치, 링크 3개가 실제 파일을 가리킴, 템플릿 절 5개 모두 있음
@@ -154,7 +154,7 @@ eunhyeon/
 - 나눈 근거: 문서만 바꾸는 변경은 동작 변경과 섞지 않습니다.
 - 검증 항목: ADR의 규칙 문장과 단위 4 테스트의 규칙 1~3이 일치하는지 대조, 링크가 실제 파일을 가리키는지 확인
 
-### 단위 6. springdoc-openapi 연결 — done `8627265`
+### 단위 6. springdoc-openapi 연결 — done `e662ff4`
 
 - 구현 결과: 스펙대로 구현했습니다. 카탈로그에서 `spring-boot-starter`를 `spring-boot-starter-web`으로 바꾸고, springdoc 항목은 버전을 직접 적는 항목들 아래에 두었습니다(BOM 주석 아래에 두면 주석과 맞지 않음).
 - 검증(2026-12-17)
@@ -192,7 +192,7 @@ eunhyeon/
   5. `DomainBoundaryArchTest` 3개가 그대로 통과
   6. 변경이 `eunhyeon/` 안에만 있고 `git diff --check` 통과
 
-### 단위 7. Docker Compose 인프라 — done `d4dbd08`
+### 단위 7. Docker Compose 인프라 — done `1c45f93`
 
 - 구현 결과: 스펙대로 구현했습니다. 구현하면서 두 가지를 바꿨습니다.
   - 호스트 포트를 `POSTGRES_PORT`, `REDIS_PORT`, `KAFKA_PORT` 환경 변수로 바꿀 수 있게 했습니다(기본값은 스펙과 같음). 검증하던 기기에서 9092를 다른 Kafka가 쓰고 있었습니다. 앱이 기본값으로 그쪽에 붙으면 엉뚱한 브로커로 UP이 나오므로, 단위 8의 앱 설정도 같은 변수를 읽게 합니다.
@@ -233,7 +233,7 @@ eunhyeon/
   6. `docker compose --profile all down -v` 후 컨테이너와 볼륨이 남지 않음
   7. `./gradlew build` 그대로 통과, 변경이 `eunhyeon/` 안에만 있고 `git diff --check` 통과
 
-### 단위 8. 앱의 인프라 연결과 헬스 체크 — done `72bee9e`
+### 단위 8. 앱의 인프라 연결과 헬스 체크 — done `2eed2d5`
 
 - 구현 결과: 스펙대로 구현했습니다. 구현하면서 바꾼 점은 아래와 같습니다.
   - 앱 접속 정보는 Compose와 같은 환경 변수(`POSTGRES_*`, `REDIS_PORT`, `KAFKA_PORT`)를 읽고, 주소는 `127.0.0.1`로 적었습니다(단위 7과 맞춤).
@@ -279,7 +279,7 @@ eunhyeon/
   6. 끝난 뒤 8080 포트와 컨테이너, 볼륨이 남지 않음
   7. `DomainBoundaryArchTest` 통과, 해석 버전(`dependencyInsight`)이 Spring Boot BOM 값, 변경이 `eunhyeon/` 안에만 있고 `git diff --check` 통과
 
-### 단위 9. GitHub Actions 워크플로 — 구현됨, 실제 CI 확인 대기(커밋 전 리뷰 대기)
+### 단위 9. GitHub Actions 워크플로 — 커밋 `efa4ebb`, 실제 CI 확인 대기
 
 - 구현 결과: 스펙대로 구현했습니다. 바꾼 점은 없습니다.
 - 검증(2026-12-18)
@@ -310,7 +310,7 @@ eunhyeon/
   4. 경로 필터: 내 PR의 실행 기록에 이 워크플로만 있고 다른 팀원 워크플로는 돌지 않음. 반대 방향(다른 폴더만 바꾼 PR에서 안 도는 것)은 이 파일이 `main`에 들어간 뒤의 다른 팀원 PR에서 확인하고 결과를 여기 적습니다. 확인용 PR을 따로 만들지 않습니다.
   5. 변경이 `.github/workflows/eunhyeon.yml` 하나뿐이고 `git diff --check` 통과
 
-### 단위 10. M0 완료 조건에 맞춘 Compose 기본 profile — 구현됨(커밋 전 리뷰 대기)
+### 단위 10. M0 완료 조건에 맞춘 Compose 기본 profile — done `8c8a7d9`
 
 - 구현 결과: 스펙대로 구현했습니다. 바꾼 점은 없습니다. 확인하지 못했던 전제는 검증 3에서 확인했습니다. `.env`에 `COMPOSE_PROFILES=all`이 있어도 명령줄 `--profile db`가 그 값을 대신합니다(합쳐지지 않음). 그래서 사용법을 바꾸지 않습니다.
 - 검증(2026-12-18, Docker 29.8.1, Compose v5.5.1, `KAFKA_PORT=19092`, 9092에는 다른 프로젝트의 Kafka가 떠 있음)
@@ -346,7 +346,7 @@ eunhyeon/
 
 ## 6. 검증 상태
 
-2026-12-17, HEAD `d4dbd08` + 단위 8 작업 트리, 로컬(Windows, JDK 21.0.10, Git Bash) 기준입니다. 단위별 위반 주입 검증은 5절에 있습니다.
+2026-12-17, HEAD `1c45f93` + 단위 8 작업 트리, 로컬(Windows, JDK 21.0.10, Git Bash) 기준입니다. 단위별 위반 주입 검증은 5절에 있습니다.
 
 - 통과: `cd eunhyeon && ./gradlew build --no-daemon`(빌드 폴더를 지운 뒤) → `BUILD SUCCESSFUL`, 종료 코드 0. `checkstyleMain`, `spotlessCheck` 실행, `checkstyleTest` SKIPPED
 - 통과: 테스트 결과 XML `TicketingCoreApplicationTests` tests=1, `DomainBoundaryArchTest` tests=3, `OpenApiDocsTest` tests=2, `HealthEndpointTest` tests=2, 모두 failures=0, errors=0, skipped=0
@@ -355,6 +355,7 @@ eunhyeon/
 - 통과(단위 1 시점): Spring Boot 해석 버전 3.5.16, 클래스 major version 65(Java 21), `gradlew` 100755, `gradlew.bat` CRLF, 커밋 내용만 빈 폴더에 꺼내 빌드 성공
 - 통과: 리눅스 컨테이너(`eclipse-temurin:21`) 빌드(단위 9 검증 2)
 - 통과: `.env`를 둔 상태에서 profile 없이 `docker compose up -d`로 셋 모두 healthy, 앱 헬스 UP(단위 10 검증 2)
+- 통과(2026-12-29, rebase 뒤 HEAD `26249b4`): `POSTGRES_PORT=1 REDIS_PORT=1 KAFKA_PORT=1 ./gradlew clean build --no-daemon` 종료 코드 0, 테스트 8개 failures=0, errors=0
 - 미실행: 실제 GitHub Actions 실행(push 뒤 확인)
 
 ## 7. 남은 위험과 다음 작업
@@ -367,4 +368,4 @@ eunhyeon/
 
 ## 8. 바로 다음 채팅 작업 (pending)
 
-- 단위 9, 단위 10 diff 리뷰와 커밋, `docs/progress.md` 자기 칸 갱신, 그다음 M0 PR(push와 PR은 사용자 허락 뒤)
+- M0 PR(push와 PR은 사용자 허락 뒤). PR 뒤 실제 CI 결과로 단위 9 검증 3·4를 채웁니다. 그다음 개인 작업 6(스파이크)
