@@ -24,6 +24,21 @@ public record PageResponse<T>(List<T> items, int page, int size, long totalEleme
                 page.hasNext());
     }
 
+    /** 빈 페이지를 조기에 반환할 때 미실행 변환 람다 없이 페이지네이션 메타데이터만 유지하기 위해 빈 응답을 생성합니다. */
+    public static <T> PageResponse<T> emptyFrom(Page<?> page) {
+        Objects.requireNonNull(page, "page must not be null");
+        if (!page.isEmpty()) {
+            throw new IllegalArgumentException("page must be empty");
+        }
+        return new PageResponse<>(
+                List.of(),
+                page.getNumber(),
+                page.getSize(),
+                page.getTotalElements(),
+                page.getTotalPages(),
+                page.hasNext());
+    }
+
     /** 페이지네이션 메타데이터를 유지한 채 항목 타입만 변환하기 위해 매핑 함수를 적용합니다. */
     public <R> PageResponse<R> map(Function<? super T, ? extends R> mapper) {
         Objects.requireNonNull(mapper, "mapper must not be null");

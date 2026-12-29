@@ -28,6 +28,7 @@ import com.tiggle.core.reservation.application.ReservationCommandService;
 import com.tiggle.core.reservation.domain.ReservationErrorCode;
 import com.tiggle.core.reservation.domain.ReservationRepository;
 import com.tiggle.core.reservation.domain.ReservationStatus;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -37,6 +38,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -111,12 +113,13 @@ class MemberWithdrawalReservationConcurrencyIntegrationTest {
 
         CountDownLatch holdCompletedLatch = new CountDownLatch(1);
         CountDownLatch withdrawFinishedLatch = new CountDownLatch(1);
+        AtomicBoolean lockWaitDetected = new AtomicBoolean(false);
 
         doAnswer(invocation -> {
                     Object result = invocation.callRealMethod();
                     holdCompletedLatch.countDown();
-                    // 수정 전에는 락 없이 탈퇴가 먼저 커밋되고, 수정 후 락이 걸려도 데드락 없이 제한 시간 뒤 예약이 커밋되도록 짧은 대기를 둡니다.
-                    withdrawFinishedLatch.await(1500, TimeUnit.MILLISECONDS);
+                    // 탈퇴 트랜잭션이 같은 회원 행 잠금을 기다리는 상태에 진입한 것을 확인하는 즉시 예약 트랜잭션을 커밋합니다.
+                    lockWaitDetected.set(awaitRowLockContention(withdrawFinishedLatch, Duration.ofSeconds(2)));
                     return result;
                 })
                 .when(scheduleSeatReservationPort)
@@ -165,21 +168,38 @@ class MemberWithdrawalReservationConcurrencyIntegrationTest {
                 .filter(reservation -> ReservationStatus.activeStatuses().contains(reservation.getStatus()))
                 .count();
 
-        if (reloadedMember.getStatus() == MemberStatus.WITHDRAWN) {
-            assertThat(activeReservationCount)
-                    .as("탈퇴 완료된 회원은 진행 중인 예약을 보유할 수 없습니다.")
-                    .isZero();
-            assertThat(reloadedSeat.getStatus()).isEqualTo(SeatStatus.AVAILABLE);
-            assertThat(createError.get()).isNotNull();
-        } else {
-            assertThat(reloadedMember.getStatus()).isEqualTo(MemberStatus.ACTIVE);
-            assertThat(activeReservationCount).isEqualTo(1L);
-            assertThat(reloadedSeat.getStatus()).isEqualTo(SeatStatus.HELD);
-            assertThat(withdrawError.get())
-                    .isInstanceOf(BusinessException.class)
-                    .extracting(error -> ((BusinessException) error).getErrorCode())
-                    .isEqualTo(ReservationErrorCode.ACTIVE_RESERVATION_EXISTS);
+        assertThat(lockWaitDetected.get())
+                .as("탈퇴 트랜잭션이 회원 행 잠금을 기다리는 상태로 직렬화되어야 합니다.")
+                .isTrue();
+        assertThat(createError.get()).as("선행 예약 생성 트랜잭션은 예외 없이 커밋되어야 합니다.").isNull();
+        assertThat(reloadedMember.getStatus()).isEqualTo(MemberStatus.ACTIVE);
+        assertThat(activeReservationCount).isEqualTo(1L);
+        assertThat(reloadedSeat.getStatus()).isEqualTo(SeatStatus.HELD);
+        assertThat(withdrawError.get())
+                .isInstanceOf(BusinessException.class)
+                .extracting(error -> ((BusinessException) error).getErrorCode())
+                .isEqualTo(ReservationErrorCode.ACTIVE_RESERVATION_EXISTS);
+    }
+
+    /** 고정 장시간 대기 대신 PostgreSQL의 미부여 잠금을 짧게 폴링해 탈퇴 스레드의 행 잠금 대기 진입을 감지합니다. */
+    private boolean awaitRowLockContention(CountDownLatch withdrawFinishedLatch, Duration timeout)
+            throws InterruptedException {
+        long deadlineNanos = System.nanoTime() + timeout.toNanos();
+        while (System.nanoTime() < deadlineNanos) {
+            Integer waitingLocks = jdbcTemplate.queryForObject("""
+                    SELECT COUNT(*)
+                    FROM pg_locks
+                    WHERE NOT granted
+                      AND locktype IN ('transactionid', 'tuple')
+                    """, Integer.class);
+            if (waitingLocks != null && waitingLocks > 0) {
+                return true;
+            }
+            if (withdrawFinishedLatch.await(20, TimeUnit.MILLISECONDS)) {
+                return false;
+            }
         }
+        return false;
     }
 
     private Member saveBuyer(String providerId, String email, String name) {

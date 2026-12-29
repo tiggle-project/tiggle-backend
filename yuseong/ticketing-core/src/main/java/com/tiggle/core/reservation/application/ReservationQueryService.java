@@ -40,7 +40,7 @@ public class ReservationQueryService {
                 : reservationRepository.findByMemberIdAndStatus(memberId, status, pageable);
 
         if (reservationPage.isEmpty()) {
-            return PageResponse.from(reservationPage.map(reservation -> ReservationSummary.from(reservation, 0L)));
+            return PageResponse.emptyFrom(reservationPage);
         }
 
         List<Long> reservationIds =

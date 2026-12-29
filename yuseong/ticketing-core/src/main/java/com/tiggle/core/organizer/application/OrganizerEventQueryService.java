@@ -40,7 +40,7 @@ public class OrganizerEventQueryService {
 
         Page<Event> eventPage = eventRepository.findByOrganizerId(organizerId, pageable);
         if (eventPage.isEmpty()) {
-            return PageResponse.from(eventPage.map(event -> toOrganizerEventSummary(event, List.of(), Map.of(), null)));
+            return PageResponse.emptyFrom(eventPage);
         }
 
         List<Long> eventIds = eventPage.getContent().stream().map(Event::getId).toList();
