@@ -1,0 +1,59 @@
+name: eunhyeon CI
+
+# eunhyeon/ 이나 이 파일이 바뀐 경우에만 돈다.
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'eunhyeon/**'
+      - '.github/workflows/eunhyeon.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'eunhyeon/**'
+      - '.github/workflows/eunhyeon.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    name: Build and test (eunhyeon)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: eunhyeon
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # Gradle 래퍼 jar 검사와 캐시를 함께 맡는다.
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      # 테스트는 인프라 없이 돈다. DB·Docker 서비스를 두지 않는다.
+      - name: Build (lint, test, package)
+        run: ./gradlew build --no-daemon
+
+      - name: Upload reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: eunhyeon-reports
+          path: |
+            eunhyeon/**/build/reports/tests/
+            eunhyeon/**/build/reports/checkstyle/
+          if-no-files-found: ignore

@@ -1,0 +1,62 @@
+# 접속 정보의 기본값은 eunhyeon/compose.yaml과 같다. 포트와 계정은 같은 환경 변수로 바꾼다.
+spring:
+  application:
+    name: ticketing-core
+  profiles:
+    group:
+      all: db, redis, kafka
+  datasource:
+    url: jdbc:postgresql://127.0.0.1:${POSTGRES_PORT:5432}/${POSTGRES_DB:tiggle}
+    username: ${POSTGRES_USER:tiggle}
+    password: ${POSTGRES_PASSWORD:tiggle}
+  data:
+    redis:
+      host: 127.0.0.1
+      port: ${REDIS_PORT:6379}
+  kafka:
+    bootstrap-servers: 127.0.0.1:${KAFKA_PORT:9092}
+
+# 인프라 헬스 체크는 Compose와 같은 이름의 profile을 켤 때만 켠다.
+# 띄우지 않은 인프라 때문에 전체 상태가 DOWN이 되지 않게 하기 위해서다.
+management:
+  endpoint:
+    health:
+      show-components: always
+      show-details: never
+  health:
+    db:
+      enabled: false
+    redis:
+      enabled: false
+    kafka:
+      enabled: false
+
+---
+spring:
+  config:
+    activate:
+      on-profile: db
+management:
+  health:
+    db:
+      enabled: true
+
+---
+spring:
+  config:
+    activate:
+      on-profile: redis
+management:
+  health:
+    redis:
+      enabled: true
+
+---
+spring:
+  config:
+    activate:
+      on-profile: kafka
+management:
+  health:
+    kafka:
+      enabled: true
