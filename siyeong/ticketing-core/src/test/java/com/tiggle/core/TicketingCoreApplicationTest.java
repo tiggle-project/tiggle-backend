@@ -1,9 +1,9 @@
 package com.tiggle.core;
 
+import com.tiggle.core.support.IntegrationTest;
 import org.junit.jupiter.api.Test;
-import org.springframework.boot.test.context.SpringBootTest;
 
-@SpringBootTest
+@IntegrationTest
 class TicketingCoreApplicationTest {
 
     @Test
