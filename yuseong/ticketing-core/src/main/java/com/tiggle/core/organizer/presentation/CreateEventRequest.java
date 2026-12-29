@@ -26,7 +26,13 @@ public record CreateEventRequest(
         @Schema(description = "행사 카테고리", example = "CONCERT") @NotNull(message = "행사 카테고리는 필수입니다.")
         EventCategory category) {
 
-    public CreateEventCommand toCommand() {
-        return new CreateEventCommand(title, description, venue, category);
+    public CreateEventCommand toCommand(Long organizerId) {
+        return CreateEventCommand.builder()
+                .organizerId(organizerId)
+                .title(title)
+                .description(description)
+                .venue(venue)
+                .category(category)
+                .build();
     }
 }

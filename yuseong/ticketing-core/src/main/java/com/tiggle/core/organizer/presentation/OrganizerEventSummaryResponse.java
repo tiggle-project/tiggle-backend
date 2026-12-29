@@ -6,8 +6,11 @@ import com.tiggle.core.organizer.domain.ScheduleStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
+import lombok.Builder;
 
 /** 주최자 내 행사 목록 조회 응답 DTO입니다. */
+@Builder
 @Schema(description = "주최자 내 행사 및 회차별 판매 현황 요약 응답")
 public record OrganizerEventSummaryResponse(
         @Schema(description = "행사 식별자", example = "1") Long id,
@@ -34,19 +37,22 @@ public record OrganizerEventSummaryResponse(
     }
 
     public static OrganizerEventSummaryResponse from(OrganizerEventSummary summary) {
+        Objects.requireNonNull(summary, "summary must not be null");
         List<ScheduleSalesResponse> scheduleResponses =
                 summary.schedules().stream().map(ScheduleSalesResponse::from).toList();
-        return new OrganizerEventSummaryResponse(
-                summary.id(),
-                summary.title(),
-                summary.venue(),
-                summary.category(),
-                summary.createdAt(),
-                summary.updatedAt(),
-                scheduleResponses);
+        return OrganizerEventSummaryResponse.builder()
+                .id(summary.id())
+                .title(summary.title())
+                .venue(summary.venue())
+                .category(summary.category())
+                .createdAt(summary.createdAt())
+                .updatedAt(summary.updatedAt())
+                .schedules(scheduleResponses)
+                .build();
     }
 
     /** 회차별 좌석 및 판매 현황 응답 항목입니다. */
+    @Builder
     @Schema(description = "회차별 좌석 및 판매 현황")
     public record ScheduleSalesResponse(
             @Schema(description = "회차 식별자", example = "10") Long id,
@@ -64,17 +70,21 @@ public record OrganizerEventSummaryResponse(
             ScheduleStatus status,
 
             @Schema(description = "총 좌석 수", example = "120") long totalSeatCount,
-            @Schema(description = "판매 좌석 수", example = "0") long soldSeatCount) {
+            @Schema(description = "선점 좌석 수", example = "12") long heldSeatCount,
+            @Schema(description = "판매 좌석 수", example = "35") long soldSeatCount) {
 
         public static ScheduleSalesResponse from(OrganizerEventSummary.ScheduleSalesSummary summary) {
-            return new ScheduleSalesResponse(
-                    summary.id(),
-                    summary.performanceAt(),
-                    summary.salesOpenAt(),
-                    summary.salesCloseAt(),
-                    summary.status(),
-                    summary.totalSeatCount(),
-                    summary.soldSeatCount());
+            Objects.requireNonNull(summary, "summary must not be null");
+            return ScheduleSalesResponse.builder()
+                    .id(summary.id())
+                    .performanceAt(summary.performanceAt())
+                    .salesOpenAt(summary.salesOpenAt())
+                    .salesCloseAt(summary.salesCloseAt())
+                    .status(summary.status())
+                    .totalSeatCount(summary.totalSeatCount())
+                    .heldSeatCount(summary.heldSeatCount())
+                    .soldSeatCount(summary.soldSeatCount())
+                    .build();
         }
     }
 }

@@ -183,7 +183,12 @@ public class GlobalExceptionHandler {
         }
 
         String detail = resolveErrorResponseDetail(status, mappedCode, errorResponse);
-        ProblemDetail problemDetail = problemDetailFactory.create(status, code, detail, request.getRequestURI());
+        ProblemDetail problemDetail = problemDetailFactory.create(ProblemDetailSpec.builder()
+                .status(status)
+                .code(code)
+                .detail(detail)
+                .instance(request.getRequestURI())
+                .build());
         return toProblemResponse(status, headers, problemDetail);
     }
 

@@ -482,6 +482,29 @@ class OrganizerScheduleIntegrationTest {
     }
 
     @Test
+    @DisplayName("DB 상태가 아직 SCHEDULED라도 예매 오픈 시각이 도래한 회차의 좌석 일괄 교체는 409 Conflict로 거절한다")
+    void rejectsSeatLayoutReplacementWhenSalesOpenAtReachedEvenIfStatusIsScheduled() throws Exception {
+        Member organizer = saveOrganizer("org-seat-due", "org-seat-due@tiggle.dev", "주최자정각");
+        Event event = saveEvent(organizer.getId());
+        String token = issueAccessToken(organizer);
+
+        Instant pastBase = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(120);
+        EventSchedule dueSchedule = eventScheduleRepository.save(EventSchedule.builder()
+                .eventId(event.getId())
+                .performanceAt(pastBase.plusSeconds(10800))
+                .salesOpenAt(pastBase.plusSeconds(60))
+                .salesCloseAt(pastBase.plusSeconds(7200))
+                .now(pastBase)
+                .build());
+
+        ResponseEntity<String> response = putSeatLayout(dueSchedule.getId(), validSeatLayoutJson(), token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(objectMapper.readTree(response.getBody()).path("code").asText())
+                .isEqualTo("ORG_SEAT_LAYOUT_NOT_MODIFIABLE");
+    }
+
+    @Test
     @DisplayName("다른 주최자, BUYER, 비인증 사용자, 미존재 회차에 대한 좌석 일괄 등록 요청은 각각 403, 403, 401, 404를 반환한다")
     void rejectsUnauthorizedForbiddenAndNotFoundSeatLayoutReplacement() throws Exception {
         Member owner = saveOrganizer("org-seat-owner", "org-seat-owner@tiggle.dev", "소유자");

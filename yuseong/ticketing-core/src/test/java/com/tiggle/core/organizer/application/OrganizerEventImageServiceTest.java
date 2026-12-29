@@ -89,8 +89,8 @@ class OrganizerEventImageServiceTest {
                         expiresAt,
                         Map.of("Content-Type", "image/png")));
 
-        PresignedImageUpload result = organizerEventImageService.issuePresignedUrl(
-                ORGANIZER_ID, EVENT_ID, new IssueImagePresignedUrlCommand("image/png", 1024L));
+        PresignedImageUpload result =
+                organizerEventImageService.issuePresignedUrl(presignedUrlCommand(ORGANIZER_ID, "image/png", 1024L));
 
         assertThat(result.uploadUrl()).isEqualTo("http://localhost:4566/tiggle-events/presigned");
         assertThat(result.objectKey()).startsWith("events/" + EVENT_ID + "/").endsWith(".png");
@@ -105,7 +105,7 @@ class OrganizerEventImageServiceTest {
         given(eventRepository.findById(EVENT_ID)).willReturn(Optional.of(event));
 
         assertThatThrownBy(() -> organizerEventImageService.issuePresignedUrl(
-                        ORGANIZER_ID, EVENT_ID, new IssueImagePresignedUrlCommand("image/gif", 1024L)))
+                        presignedUrlCommand(ORGANIZER_ID, "image/gif", 1024L)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_IMAGE_TYPE);
@@ -120,9 +120,7 @@ class OrganizerEventImageServiceTest {
         given(eventRepository.findById(EVENT_ID)).willReturn(Optional.of(event));
 
         assertThatThrownBy(() -> organizerEventImageService.issuePresignedUrl(
-                        ORGANIZER_ID,
-                        EVENT_ID,
-                        new IssueImagePresignedUrlCommand("image/jpeg", EventImage.MAX_FILE_SIZE_BYTES + 1)))
+                        presignedUrlCommand(ORGANIZER_ID, "image/jpeg", EventImage.MAX_FILE_SIZE_BYTES + 1)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_IMAGE_SIZE);
@@ -138,7 +136,7 @@ class OrganizerEventImageServiceTest {
         given(eventImageRepository.countByEventId(EVENT_ID)).willReturn(5L);
 
         assertThatThrownBy(() -> organizerEventImageService.issuePresignedUrl(
-                        ORGANIZER_ID, EVENT_ID, new IssueImagePresignedUrlCommand("image/webp", 2048L)))
+                        presignedUrlCommand(ORGANIZER_ID, "image/webp", 2048L)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.EVENT_IMAGE_LIMIT_EXCEEDED);
@@ -153,7 +151,7 @@ class OrganizerEventImageServiceTest {
         given(eventRepository.findById(EVENT_ID)).willReturn(Optional.of(event));
 
         assertThatThrownBy(() -> organizerEventImageService.issuePresignedUrl(
-                        OTHER_ORGANIZER_ID, EVENT_ID, new IssueImagePresignedUrlCommand("image/png", 1024L)))
+                        presignedUrlCommand(OTHER_ORGANIZER_ID, "image/png", 1024L)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.EVENT_FORBIDDEN);
@@ -167,7 +165,7 @@ class OrganizerEventImageServiceTest {
         given(eventRepository.findById(EVENT_ID)).willReturn(Optional.empty());
 
         assertThatThrownBy(() -> organizerEventImageService.issuePresignedUrl(
-                        ORGANIZER_ID, EVENT_ID, new IssueImagePresignedUrlCommand("image/png", 1024L)))
+                        presignedUrlCommand(ORGANIZER_ID, "image/png", 1024L)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.EVENT_NOT_FOUND);
@@ -194,8 +192,7 @@ class OrganizerEventImageServiceTest {
         });
         given(eventImageUrlResolver.resolve(VALID_OBJECT_KEY)).willReturn(PUBLIC_URL);
 
-        RegisteredEventImage result =
-                organizerEventImageService.registerImage(ORGANIZER_ID, EVENT_ID, VALID_OBJECT_KEY);
+        RegisteredEventImage result = organizerEventImageService.registerImage(registerCommand(VALID_OBJECT_KEY));
 
         assertThat(result.id()).isEqualTo(IMAGE_ID);
         assertThat(result.eventId()).isEqualTo(EVENT_ID);
@@ -217,7 +214,7 @@ class OrganizerEventImageServiceTest {
         given(eventImageRepository.countByEventId(EVENT_ID)).willReturn(0L);
         given(eventImageStorage.headObject(VALID_OBJECT_KEY)).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> organizerEventImageService.registerImage(ORGANIZER_ID, EVENT_ID, VALID_OBJECT_KEY))
+        assertThatThrownBy(() -> organizerEventImageService.registerImage(registerCommand(VALID_OBJECT_KEY)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.IMAGE_NOT_UPLOADED);
@@ -229,8 +226,8 @@ class OrganizerEventImageServiceTest {
         Event event = createPersistedEvent();
         given(eventRepository.findById(EVENT_ID)).willReturn(Optional.of(event));
 
-        assertThatThrownBy(() -> organizerEventImageService.registerImage(
-                        ORGANIZER_ID, EVENT_ID, "events/999/other-event-image.png"))
+        assertThatThrownBy(() ->
+                        organizerEventImageService.registerImage(registerCommand("events/999/other-event-image.png")))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_IMAGE_KEY);
@@ -245,7 +242,7 @@ class OrganizerEventImageServiceTest {
         given(eventRepository.findById(EVENT_ID)).willReturn(Optional.of(event));
         given(eventImageRepository.existsByObjectKey(VALID_OBJECT_KEY)).willReturn(true);
 
-        assertThatThrownBy(() -> organizerEventImageService.registerImage(ORGANIZER_ID, EVENT_ID, VALID_OBJECT_KEY))
+        assertThatThrownBy(() -> organizerEventImageService.registerImage(registerCommand(VALID_OBJECT_KEY)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.DUPLICATE_IMAGE_KEY);
@@ -270,7 +267,7 @@ class OrganizerEventImageServiceTest {
         given(eventImageRepository.saveAndFlush(any(EventImage.class)))
                 .willThrow(new DataIntegrityViolationException("wrapped", new RuntimeException(hibernateException)));
 
-        assertThatThrownBy(() -> organizerEventImageService.registerImage(ORGANIZER_ID, EVENT_ID, VALID_OBJECT_KEY))
+        assertThatThrownBy(() -> organizerEventImageService.registerImage(registerCommand(VALID_OBJECT_KEY)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.DUPLICATE_IMAGE_KEY);
@@ -292,7 +289,7 @@ class OrganizerEventImageServiceTest {
                 new DataIntegrityViolationException("fk violation", foreignKeyViolation);
         given(eventImageRepository.saveAndFlush(any(EventImage.class))).willThrow(originalException);
 
-        assertThatThrownBy(() -> organizerEventImageService.registerImage(ORGANIZER_ID, EVENT_ID, VALID_OBJECT_KEY))
+        assertThatThrownBy(() -> organizerEventImageService.registerImage(registerCommand(VALID_OBJECT_KEY)))
                 .isSameAs(originalException);
     }
 
@@ -310,7 +307,7 @@ class OrganizerEventImageServiceTest {
                 new DataIntegrityViolationException("generic integrity error", new SQLException("not null"));
         given(eventImageRepository.saveAndFlush(any(EventImage.class))).willThrow(originalException);
 
-        assertThatThrownBy(() -> organizerEventImageService.registerImage(ORGANIZER_ID, EVENT_ID, VALID_OBJECT_KEY))
+        assertThatThrownBy(() -> organizerEventImageService.registerImage(registerCommand(VALID_OBJECT_KEY)))
                 .isSameAs(originalException);
     }
 
@@ -324,7 +321,7 @@ class OrganizerEventImageServiceTest {
         given(eventImageStorage.headObject(VALID_OBJECT_KEY))
                 .willReturn(Optional.of(new UploadedImageMetadata("application/pdf", 1024L)));
 
-        assertThatThrownBy(() -> organizerEventImageService.registerImage(ORGANIZER_ID, EVENT_ID, VALID_OBJECT_KEY))
+        assertThatThrownBy(() -> organizerEventImageService.registerImage(registerCommand(VALID_OBJECT_KEY)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_IMAGE_TYPE);
@@ -340,7 +337,7 @@ class OrganizerEventImageServiceTest {
         given(eventImageStorage.headObject(VALID_OBJECT_KEY))
                 .willReturn(Optional.of(new UploadedImageMetadata("image/png", EventImage.MAX_FILE_SIZE_BYTES + 1)));
 
-        assertThatThrownBy(() -> organizerEventImageService.registerImage(ORGANIZER_ID, EVENT_ID, VALID_OBJECT_KEY))
+        assertThatThrownBy(() -> organizerEventImageService.registerImage(registerCommand(VALID_OBJECT_KEY)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_IMAGE_SIZE);
@@ -354,12 +351,29 @@ class OrganizerEventImageServiceTest {
         given(eventImageRepository.existsByObjectKey(VALID_OBJECT_KEY)).willReturn(false);
         given(eventImageRepository.countByEventId(EVENT_ID)).willReturn(5L);
 
-        assertThatThrownBy(() -> organizerEventImageService.registerImage(ORGANIZER_ID, EVENT_ID, VALID_OBJECT_KEY))
+        assertThatThrownBy(() -> organizerEventImageService.registerImage(registerCommand(VALID_OBJECT_KEY)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.EVENT_IMAGE_LIMIT_EXCEEDED);
 
         verifyNoInteractions(eventImageStorage);
+    }
+
+    private CreateImagePresignedUrlCommand presignedUrlCommand(Long organizerId, String contentType, Long fileSize) {
+        return CreateImagePresignedUrlCommand.builder()
+                .organizerId(organizerId)
+                .eventId(EVENT_ID)
+                .contentType(contentType)
+                .fileSize(fileSize)
+                .build();
+    }
+
+    private RegisterEventImageCommand registerCommand(String objectKey) {
+        return RegisterEventImageCommand.builder()
+                .organizerId(ORGANIZER_ID)
+                .eventId(EVENT_ID)
+                .objectKey(objectKey)
+                .build();
     }
 
     private Event createPersistedEvent() {

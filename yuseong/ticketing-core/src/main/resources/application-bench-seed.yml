@@ -1,0 +1,41 @@
+spring:
+  main:
+    web-application-type: none
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/tiggle}
+    username: ${SPRING_DATASOURCE_USERNAME:tiggle}
+    password: ${SPRING_DATASOURCE_PASSWORD:}
+    hikari:
+      data-source-properties:
+        reWriteBatchedInserts: true
+  security:
+    oauth2:
+      client:
+        registration:
+          google:
+            client-id: ${GOOGLE_CLIENT_ID:bench-seed-google-client-id}
+            client-secret: ${GOOGLE_CLIENT_SECRET:bench-seed-google-client-secret}
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+tiggle:
+  jwt:
+    secret: ${TIGGLE_JWT_SECRET:bench-seed-only-tiggle-jwt-secret-key-at-least-32-bytes}
+  oauth2:
+    redirect-uri: ${TIGGLE_OAUTH2_REDIRECT_URI:http://localhost:3000/oauth2/callback}
+  scheduler:
+    schedule-status:
+      cron: "-"
+  bench:
+    seed:
+      auto-run: ${TIGGLE_BENCH_SEED_AUTO_RUN:true}
+      distribution: ${TIGGLE_BENCH_SEED_DISTRIBUTION:HOT}
+      buyer-count: ${TIGGLE_BENCH_SEED_BUYER_COUNT:1000}
+      total-seats: ${TIGGLE_BENCH_SEED_TOTAL_SEATS:10000}
+      hot-available-seats: ${TIGGLE_BENCH_SEED_HOT_AVAILABLE_SEATS:10}
+      batch-size: ${TIGGLE_BENCH_SEED_BATCH_SIZE:500}
+      output-file: ${TIGGLE_BENCH_SEED_OUTPUT_FILE:}

@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -28,7 +29,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class OrganizerScheduleService {
 
     private final EventRepository eventRepository;
@@ -38,10 +38,10 @@ public class OrganizerScheduleService {
     private final Clock clock;
 
     @Transactional
-    public EventSchedule createSchedule(Long organizerId, Long eventId, CreateScheduleCommand command) {
-        Objects.requireNonNull(organizerId, "organizerId must not be null");
-        Objects.requireNonNull(eventId, "eventId must not be null");
+    public ScheduleResult createSchedule(CreateScheduleCommand command) {
         Objects.requireNonNull(command, "command must not be null");
+        Long organizerId = Objects.requireNonNull(command.organizerId(), "organizerId must not be null");
+        Long eventId = Objects.requireNonNull(command.eventId(), "eventId must not be null");
 
         Event event = eventRepository
                 .findById(eventId)
@@ -63,14 +63,14 @@ public class OrganizerScheduleService {
                 saved.getEventId(),
                 organizerId,
                 saved.getPerformanceAt());
-        return saved;
+        return ScheduleResult.from(saved);
     }
 
     @Transactional
-    public SeatLayoutSummary replaceSeatLayout(Long organizerId, Long scheduleId, ReplaceSeatLayoutCommand command) {
-        Objects.requireNonNull(organizerId, "organizerId must not be null");
-        Objects.requireNonNull(scheduleId, "scheduleId must not be null");
+    public SeatLayoutSummary replaceSeatLayout(ReplaceSeatLayoutCommand command) {
         Objects.requireNonNull(command, "command must not be null");
+        Long organizerId = Objects.requireNonNull(command.organizerId(), "organizerId must not be null");
+        Long scheduleId = Objects.requireNonNull(command.scheduleId(), "scheduleId must not be null");
 
         Map<String, Integer> normalizedGrades = validateAndNormalizeGrades(command.grades());
         List<NormalizedSeat> normalizedSeats = validateAndNormalizeSeats(command.seats(), normalizedGrades.keySet());
@@ -82,7 +82,7 @@ public class OrganizerScheduleService {
                 .findById(schedule.getEventId())
                 .orElseThrow(() -> new BusinessException(OrganizerErrorCode.EVENT_NOT_FOUND));
         event.validateOwner(organizerId);
-        schedule.validateSeatLayoutModifiable();
+        schedule.validateSeatLayoutModifiable(clock.instant());
 
         seatRepository.deleteByScheduleId(scheduleId);
         seatGradeRepository.deleteByScheduleId(scheduleId);
@@ -135,7 +135,7 @@ public class OrganizerScheduleService {
         return new SeatLayoutSummary(scheduleId, seatsToSave.size(), gradeSummaries);
     }
 
-    private Map<String, Integer> validateAndNormalizeGrades(List<ReplaceSeatLayoutCommand.GradeInput> grades) {
+    private Map<String, Integer> validateAndNormalizeGrades(List<ReplaceSeatLayoutCommand.SeatGradeInput> grades) {
         if (grades.isEmpty()) {
             throw new BusinessException(OrganizerErrorCode.INVALID_SEAT_GRADE_INPUT, "좌석 등급 목록은 비어 있을 수 없습니다.");
         }
@@ -146,7 +146,7 @@ public class OrganizerScheduleService {
         }
 
         Map<String, Integer> normalized = new LinkedHashMap<>();
-        for (ReplaceSeatLayoutCommand.GradeInput grade : grades) {
+        for (ReplaceSeatLayoutCommand.SeatGradeInput grade : grades) {
             String name = SeatGrade.normalizeName(grade.name());
             Integer price = SeatGrade.validatePrice(grade.price());
             if (normalized.putIfAbsent(name, price) != null) {
@@ -180,18 +180,29 @@ public class OrganizerScheduleService {
                 throw new BusinessException(
                         OrganizerErrorCode.INVALID_SEAT_INPUT, "정의되지 않은 좌석 등급을 참조했습니다: " + gradeName);
             }
-            SeatCoordinate coordinate = new SeatCoordinate(section, rowLabel, seatNumber);
+            SeatCoordinate coordinate = SeatCoordinate.builder()
+                    .section(section)
+                    .rowLabel(rowLabel)
+                    .seatNumber(seatNumber)
+                    .build();
             if (!seenCoordinates.add(coordinate)) {
                 throw new BusinessException(
                         OrganizerErrorCode.INVALID_SEAT_INPUT,
                         "중복된 좌석 좌표가 포함되어 있습니다: " + section + "-" + rowLabel + "-" + seatNumber);
             }
-            normalized.add(new NormalizedSeat(section, rowLabel, seatNumber, gradeName));
+            normalized.add(NormalizedSeat.builder()
+                    .section(section)
+                    .rowLabel(rowLabel)
+                    .seatNumber(seatNumber)
+                    .gradeName(gradeName)
+                    .build());
         }
         return normalized;
     }
 
+    @Builder
     private record SeatCoordinate(String section, String rowLabel, String seatNumber) {}
 
+    @Builder
     private record NormalizedSeat(String section, String rowLabel, String seatNumber, String gradeName) {}
 }

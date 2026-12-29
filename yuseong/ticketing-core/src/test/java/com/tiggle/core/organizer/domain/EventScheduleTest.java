@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tiggle.core.common.error.BusinessException;
 import java.time.Instant;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class EventScheduleTest {
@@ -12,7 +13,8 @@ class EventScheduleTest {
     private static final Instant NOW = Instant.parse("2026-12-15T00:00:00Z");
 
     @Test
-    void 시각_순서_제약을_만족하면_SCHEDULED_상태의_회차가_생성된다() {
+    @DisplayName("시각 순서 제약을 만족하면 SCHEDULED 상태의 회차가 생성된다")
+    void createsScheduledEventScheduleWhenTimeOrderIsValid() {
         Instant salesOpenAt = NOW.plusSeconds(3600);
         Instant salesCloseAt = NOW.plusSeconds(7200);
         Instant performanceAt = NOW.plusSeconds(10800);
@@ -33,7 +35,8 @@ class EventScheduleTest {
     }
 
     @Test
-    void 예매_마감_시각과_공연_일시가_같은_경계값도_허용된다() {
+    @DisplayName("예매 마감 시각과 공연 일시가 같은 경계값도 허용된다")
+    void allowsSalesCloseAtEqualToPerformanceAt() {
         Instant salesOpenAt = NOW.plusSeconds(3600);
         Instant salesCloseAt = NOW.plusSeconds(7200);
 
@@ -50,7 +53,8 @@ class EventScheduleTest {
     }
 
     @Test
-    void 예매_오픈_시각이_현재_시각_이하이면_예외가_발생한다() {
+    @DisplayName("예매 오픈 시각이 현재 시각 이하이면 예외가 발생한다")
+    void rejectsSalesOpenAtNotAfterNow() {
         Instant salesCloseAt = NOW.plusSeconds(7200);
         Instant performanceAt = NOW.plusSeconds(10800);
 
@@ -78,7 +82,8 @@ class EventScheduleTest {
     }
 
     @Test
-    void 예매_마감_시각이_오픈_시각_이하이거나_공연_일시_이후이면_예외가_발생한다() {
+    @DisplayName("예매 마감 시각이 오픈 시각 이하이거나 공연 일시 이후이면 예외가 발생한다")
+    void rejectsInvalidSalesCloseAtBoundary() {
         Instant salesOpenAt = NOW.plusSeconds(3600);
         Instant performanceAt = NOW.plusSeconds(10800);
 
@@ -106,7 +111,8 @@ class EventScheduleTest {
     }
 
     @Test
-    void 기준_시각_now가_누락되면_시각_예외가_발생한다() {
+    @DisplayName("기준 시각 now가 누락되면 시각 예외가 발생한다")
+    void rejectsNullReferenceNow() {
         Instant salesOpenAt = NOW.plusSeconds(3600);
         Instant salesCloseAt = NOW.plusSeconds(7200);
         Instant performanceAt = NOW.plusSeconds(10800);
@@ -123,7 +129,8 @@ class EventScheduleTest {
     }
 
     @Test
-    void SCHEDULED에서_OPEN과_CLOSED로_순차_전이할_수_있다() {
+    @DisplayName("SCHEDULED에서 OPEN과 CLOSED로 순차 전이할 수 있다")
+    void transitionsFromScheduledToOpenThenClosed() {
         EventSchedule schedule = createValidSchedule();
 
         schedule.open();
@@ -134,7 +141,8 @@ class EventScheduleTest {
     }
 
     @Test
-    void SCHEDULED에서_곧바로_CLOSED로_전이할_수_있다() {
+    @DisplayName("SCHEDULED에서 곧바로 CLOSED로 전이할 수 있다")
+    void transitionsDirectlyFromScheduledToClosed() {
         EventSchedule schedule = createValidSchedule();
 
         schedule.close();
@@ -143,7 +151,8 @@ class EventScheduleTest {
     }
 
     @Test
-    void 이미_OPEN이거나_CLOSED인_회차의_잘못된_상태_전이는_거절된다() {
+    @DisplayName("이미 OPEN이거나 CLOSED인 회차의 잘못된 상태 전이는 거절된다")
+    void rejectsInvalidTransitionsFromOpenOrClosed() {
         EventSchedule opened = createValidSchedule();
         opened.open();
 
@@ -164,21 +173,74 @@ class EventScheduleTest {
     }
 
     @Test
-    void 좌석_배치_변경은_SCHEDULED_상태에서만_허용된다() {
+    @DisplayName("좌석 배치 변경은 SCHEDULED 상태이고 오픈 시각 이전일 때만 허용된다")
+    void allowsSeatLayoutModificationOnlyWhenScheduledAndBeforeSalesOpen() {
         EventSchedule schedule = createValidSchedule();
-        schedule.validateSeatLayoutModifiable();
+        Instant salesOpenAt = schedule.getSalesOpenAt();
+
+        schedule.validateSeatLayoutModifiable(salesOpenAt.minusSeconds(1));
+
+        assertThatThrownBy(() -> schedule.validateSeatLayoutModifiable(salesOpenAt))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(OrganizerErrorCode.SEAT_LAYOUT_NOT_MODIFIABLE);
+
+        assertThatThrownBy(() -> schedule.validateSeatLayoutModifiable(salesOpenAt.plusSeconds(1)))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(OrganizerErrorCode.SEAT_LAYOUT_NOT_MODIFIABLE);
 
         schedule.open();
-        assertThatThrownBy(schedule::validateSeatLayoutModifiable)
+        assertThatThrownBy(() -> schedule.validateSeatLayoutModifiable(NOW))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.SEAT_LAYOUT_NOT_MODIFIABLE);
 
         schedule.close();
-        assertThatThrownBy(schedule::validateSeatLayoutModifiable)
+        assertThatThrownBy(() -> schedule.validateSeatLayoutModifiable(NOW))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.SEAT_LAYOUT_NOT_MODIFIABLE);
+    }
+
+    @Test
+    @DisplayName("effectiveStatus는 서버 시각과 경계값에 따라 유효 상태를 계산하고 CLOSED는 항상 유지한다")
+    void calculatesEffectiveStatusByTimeAndKeepsClosed() {
+        EventSchedule schedule = createValidSchedule();
+        Instant salesOpenAt = schedule.getSalesOpenAt();
+        Instant salesCloseAt = schedule.getSalesCloseAt();
+
+        assertThat(schedule.effectiveStatus(salesOpenAt.minusSeconds(1))).isEqualTo(ScheduleStatus.SCHEDULED);
+        assertThat(schedule.effectiveStatus(salesOpenAt)).isEqualTo(ScheduleStatus.OPEN);
+        assertThat(schedule.effectiveStatus(salesCloseAt.minusSeconds(1))).isEqualTo(ScheduleStatus.OPEN);
+        assertThat(schedule.effectiveStatus(salesCloseAt)).isEqualTo(ScheduleStatus.CLOSED);
+        assertThat(schedule.effectiveStatus(salesCloseAt.plusSeconds(1))).isEqualTo(ScheduleStatus.CLOSED);
+
+        schedule.open();
+        assertThat(schedule.effectiveStatus(salesOpenAt.minusSeconds(1))).isEqualTo(ScheduleStatus.SCHEDULED);
+        assertThat(schedule.effectiveStatus(salesOpenAt)).isEqualTo(ScheduleStatus.OPEN);
+        assertThat(schedule.effectiveStatus(salesCloseAt)).isEqualTo(ScheduleStatus.CLOSED);
+
+        schedule.close();
+        assertThat(schedule.effectiveStatus(NOW)).isEqualTo(ScheduleStatus.CLOSED);
+        assertThat(schedule.effectiveStatus(salesOpenAt)).isEqualTo(ScheduleStatus.CLOSED);
+        assertThat(schedule.effectiveStatus(salesCloseAt)).isEqualTo(ScheduleStatus.CLOSED);
+    }
+
+    @Test
+    @DisplayName("isBookableAt은 CLOSED가 아니고 오픈 이상 마감 미만일 때만 true를 반환한다")
+    void returnsTrueFromIsBookableAtOnlyDuringOpenWindow() {
+        EventSchedule schedule = createValidSchedule();
+        Instant salesOpenAt = schedule.getSalesOpenAt();
+        Instant salesCloseAt = schedule.getSalesCloseAt();
+
+        assertThat(schedule.isBookableAt(salesOpenAt.minusSeconds(1))).isFalse();
+        assertThat(schedule.isBookableAt(salesOpenAt)).isTrue();
+        assertThat(schedule.isBookableAt(salesCloseAt.minusSeconds(1))).isTrue();
+        assertThat(schedule.isBookableAt(salesCloseAt)).isFalse();
+
+        schedule.close();
+        assertThat(schedule.isBookableAt(salesOpenAt)).isFalse();
     }
 
     private EventSchedule createValidSchedule() {

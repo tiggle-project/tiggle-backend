@@ -26,7 +26,14 @@ public record UpdateEventRequest(
         @Schema(description = "행사 카테고리 (선택, 미입력 시 기존 값 유지)", example = "CONCERT")
         EventCategory category) {
 
-    public UpdateEventCommand toCommand() {
-        return new UpdateEventCommand(title, description, venue, category);
+    public UpdateEventCommand toCommand(Long organizerId, Long eventId) {
+        return UpdateEventCommand.builder()
+                .organizerId(organizerId)
+                .eventId(eventId)
+                .title(title)
+                .description(description)
+                .venue(venue)
+                .category(category)
+                .build();
     }
 }

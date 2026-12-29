@@ -20,7 +20,13 @@ public record CreateScheduleRequest(
         @NotNull(message = "예매 마감 시각은 필수입니다.")
         Instant salesCloseAt) {
 
-    public CreateScheduleCommand toCommand() {
-        return new CreateScheduleCommand(performanceAt, salesOpenAt, salesCloseAt);
+    public CreateScheduleCommand toCommand(Long organizerId, Long eventId) {
+        return CreateScheduleCommand.builder()
+                .organizerId(organizerId)
+                .eventId(eventId)
+                .performanceAt(performanceAt)
+                .salesOpenAt(salesOpenAt)
+                .salesCloseAt(salesCloseAt)
+                .build();
     }
 }

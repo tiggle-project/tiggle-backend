@@ -7,9 +7,9 @@ public interface RefreshTokenCookieProvider {
 
     String REFRESH_TOKEN_COOKIE_NAME = "refresh_token";
 
-    /** 재발급 및 로그인 응답에 실을 Refresh Token HttpOnly 쿠키 명세를 생성합니다. */
+    /** 로그인과 토큰 재발급 응답에서 Refresh Token을 안전하게 전달하기 위해 HttpOnly 쿠키 명세를 생성합니다. */
     RefreshTokenCookieSpec createRefreshTokenCookie(IssuedToken refreshToken);
 
-    /** 로그아웃, 회원 탈퇴 및 재발급 실패 시 브라우저의 Refresh Token 쿠키를 만료시키는 쿠키 명세를 생성합니다. */
+    /** 로그아웃, 회원 탈퇴 및 재발급 실패 시 브라우저의 Refresh Token을 즉시 제거하기 위해 만료 쿠키 명세를 생성합니다. */
     RefreshTokenCookieSpec expireRefreshTokenCookie();
 }

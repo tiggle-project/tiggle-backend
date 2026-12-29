@@ -15,6 +15,7 @@ import com.tiggle.core.organizer.domain.OrganizerErrorCode;
 import com.tiggle.core.organizer.domain.SeatGrade;
 import com.tiggle.core.organizer.domain.SeatGradeRepository;
 import com.tiggle.core.organizer.domain.SeatRepository;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -40,6 +41,7 @@ public class EventQueryService {
     private final SeatRepository seatRepository;
     private final EventImageRepository eventImageRepository;
     private final EventImageUrlResolver eventImageUrlResolver;
+    private final Clock clock;
 
     /** 공개 행사 목록 화면을 구성하기 위해 조건에 맞는 행사 페이지와 대표 썸네일 URL, 가장 빠른 공연 일시를 일괄 조회합니다. */
     public PageResponse<EventSummary> searchEvents(EventSearchCondition condition, int page, int size, String sort) {
@@ -91,12 +93,14 @@ public class EventQueryService {
             totalSeatCountByScheduleId.merge(row.getScheduleId(), row.getSeatCount(), Long::sum);
         }
 
+        Instant now = clock.instant();
         List<EventDetail.ScheduleDetail> scheduleDetails = schedules.stream()
                 .map(schedule -> toScheduleDetail(
                         schedule,
                         gradesByScheduleId.getOrDefault(schedule.getId(), List.of()),
                         seatCountByGradeId,
-                        totalSeatCountByScheduleId.getOrDefault(schedule.getId(), 0L)))
+                        totalSeatCountByScheduleId.getOrDefault(schedule.getId(), 0L),
+                        now))
                 .toList();
 
         return toEventDetail(event, imageDetails, scheduleDetails);
@@ -120,19 +124,24 @@ public class EventQueryService {
     }
 
     private EventSummary toEventSummary(Event event, String thumbnailUrl, Instant earliestPerformanceAt) {
-        return new EventSummary(
-                event.getId(),
-                event.getTitle(),
-                event.getVenue(),
-                event.getCategory(),
-                event.getCreatedAt(),
-                event.getUpdatedAt(),
-                thumbnailUrl,
-                earliestPerformanceAt);
+        return EventSummary.builder()
+                .id(event.getId())
+                .title(event.getTitle())
+                .venue(event.getVenue())
+                .category(event.getCategory())
+                .createdAt(event.getCreatedAt())
+                .updatedAt(event.getUpdatedAt())
+                .thumbnailUrl(thumbnailUrl)
+                .earliestPerformanceAt(earliestPerformanceAt)
+                .build();
     }
 
     private EventDetail.ScheduleDetail toScheduleDetail(
-            EventSchedule schedule, List<SeatGrade> grades, Map<Long, Long> seatCountByGradeId, long totalSeatCount) {
+            EventSchedule schedule,
+            List<SeatGrade> grades,
+            Map<Long, Long> seatCountByGradeId,
+            long totalSeatCount,
+            Instant now) {
         List<EventDetail.SeatGradeDetail> gradeDetails = grades.stream()
                 .map(grade -> new EventDetail.SeatGradeDetail(
                         grade.getId(),
@@ -140,29 +149,31 @@ public class EventQueryService {
                         grade.getPrice(),
                         seatCountByGradeId.getOrDefault(grade.getId(), 0L)))
                 .toList();
-        return new EventDetail.ScheduleDetail(
-                schedule.getId(),
-                schedule.getPerformanceAt(),
-                schedule.getSalesOpenAt(),
-                schedule.getSalesCloseAt(),
-                schedule.getStatus(),
-                totalSeatCount,
-                gradeDetails);
+        return EventDetail.ScheduleDetail.builder()
+                .id(schedule.getId())
+                .performanceAt(schedule.getPerformanceAt())
+                .salesOpenAt(schedule.getSalesOpenAt())
+                .salesCloseAt(schedule.getSalesCloseAt())
+                .status(schedule.effectiveStatus(now))
+                .totalSeatCount(totalSeatCount)
+                .grades(gradeDetails)
+                .build();
     }
 
     private EventDetail toEventDetail(
             Event event,
             List<EventDetail.EventImageDetail> imageDetails,
             List<EventDetail.ScheduleDetail> scheduleDetails) {
-        return new EventDetail(
-                event.getId(),
-                event.getTitle(),
-                event.getDescription(),
-                event.getVenue(),
-                event.getCategory(),
-                event.getCreatedAt(),
-                event.getUpdatedAt(),
-                imageDetails,
-                scheduleDetails);
+        return EventDetail.builder()
+                .id(event.getId())
+                .title(event.getTitle())
+                .description(event.getDescription())
+                .venue(event.getVenue())
+                .category(event.getCategory())
+                .createdAt(event.getCreatedAt())
+                .updatedAt(event.getUpdatedAt())
+                .images(imageDetails)
+                .schedules(scheduleDetails)
+                .build();
     }
 }

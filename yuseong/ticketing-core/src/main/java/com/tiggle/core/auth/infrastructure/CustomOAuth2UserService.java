@@ -1,7 +1,8 @@
 package com.tiggle.core.auth.infrastructure;
 
+import com.tiggle.core.auth.application.MemberInfo;
 import com.tiggle.core.auth.application.MemberService;
-import com.tiggle.core.auth.domain.Member;
+import com.tiggle.core.auth.application.SocialMemberProfile;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.oauth2.client.userinfo.DefaultOAuth2UserService;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
@@ -22,9 +23,14 @@ public class CustomOAuth2UserService extends DefaultOAuth2UserService {
         String registrationId = userRequest.getClientRegistration().getRegistrationId();
         OAuth2UserInfo userInfo = OAuth2UserInfoFactory.of(registrationId, oAuth2User.getAttributes());
 
-        Member member = memberService.findOrRegisterSocialMember(
-                userInfo.getProvider(), userInfo.getProviderId(), userInfo.getEmail(), userInfo.getName());
-        return new CustomOAuth2User(member.getId(), member.getRole(), oAuth2User.getAttributes());
+        SocialMemberProfile profile = SocialMemberProfile.builder()
+                .provider(userInfo.getProvider())
+                .providerId(userInfo.getProviderId())
+                .email(userInfo.getEmail())
+                .name(userInfo.getName())
+                .build();
+        MemberInfo member = memberService.findOrRegisterSocialMember(profile);
+        return new CustomOAuth2User(member.id(), member.role(), oAuth2User.getAttributes());
     }
 
     protected OAuth2User loadDefaultUser(OAuth2UserRequest userRequest) {

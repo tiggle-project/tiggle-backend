@@ -112,7 +112,6 @@ class EventSearchIntegrationTest {
         JsonNode items = json.path("items");
         assertThat(items).hasSize(2);
 
-        // 기본 정렬(createdAt DESC, id DESC)에 따라 나중에 저장된 행사부터 반환한다.
         JsonNode latestItem = items.get(0);
         assertThat(latestItem.path("id").asLong()).isEqualTo(second.getId());
         assertThat(latestItem.path("thumbnailUrl").isNull()).isTrue();
@@ -151,7 +150,6 @@ class EventSearchIntegrationTest {
         saveSchedule(dec20.getId(), Instant.parse("2026-12-20T10:00:00Z"));
         saveSchedule(dec30.getId(), Instant.parse("2026-12-30T10:00:00Z"));
 
-        // from과 to가 모두 주어지면 양 끝 경계 시각을 포함한 회차를 가진 행사만 반환한다.
         ResponseEntity<String> closedRange = restTemplate.getForEntity(
                 PUBLIC_EVENTS_PATH + "?from=2026-12-10T10:00:00Z&to=2026-12-20T10:00:00Z&sort=id,asc", String.class);
         assertThat(closedRange.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -159,7 +157,6 @@ class EventSearchIntegrationTest {
         assertThat(closedJson.path("totalElements").asLong()).isEqualTo(2L);
         assertThat(extractIds(closedJson)).containsExactly(dec10.getId(), dec20.getId());
 
-        // from만 주어지면 시작 시각 이상의 회차를 가진 행사를 모두 반환한다.
         ResponseEntity<String> fromOnly =
                 restTemplate.getForEntity(PUBLIC_EVENTS_PATH + "?from=2026-12-20T10:00:00Z&sort=id,asc", String.class);
         assertThat(fromOnly.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -167,7 +164,6 @@ class EventSearchIntegrationTest {
         assertThat(fromJson.path("totalElements").asLong()).isEqualTo(2L);
         assertThat(extractIds(fromJson)).containsExactly(dec20.getId(), dec30.getId());
 
-        // to만 주어지면 종료 시각 이하의 회차를 가진 행사를 모두 반환한다.
         ResponseEntity<String> toOnly =
                 restTemplate.getForEntity(PUBLIC_EVENTS_PATH + "?to=2026-12-10T10:00:00Z&sort=id,asc", String.class);
         assertThat(toOnly.getStatusCode()).isEqualTo(HttpStatus.OK);
@@ -246,7 +242,7 @@ class EventSearchIntegrationTest {
             eventScheduleRepository.save(schedule);
         }
 
-        // 기간 조건과 상태 조건을 서로 다른 회차가 각각 만족하는 행사는 제외되어야 한다.
+        // 기간 조건과 상태 조건을 서로 다른 회차가 각각 만족하는 행사가 제외되는지 검증하기 위해 교차 불일치 회차를 구성합니다.
         EventSchedule inRangeClosed = saveSchedule(crossMismatch.getId(), Instant.parse("2026-12-15T10:00:00Z"));
         inRangeClosed.close();
         EventSchedule outRangeOpen = saveSchedule(crossMismatch.getId(), Instant.parse("2026-12-25T10:00:00Z"));

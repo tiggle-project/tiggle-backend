@@ -1,5 +1,6 @@
 package com.tiggle.core.organizer.presentation;
 
+import com.tiggle.core.organizer.application.RegisterEventImageCommand;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 
@@ -10,4 +11,13 @@ public record RegisterEventImageRequest(
                 description = "Presigned URL 발급 시 받은 S3 객체 키",
                 example = "events/10/550e8400-e29b-41d4-a716-446655440000.png")
         @NotBlank(message = "이미지 객체 키는 필수입니다.")
-        String objectKey) {}
+        String objectKey) {
+
+    public RegisterEventImageCommand toCommand(Long organizerId, Long eventId) {
+        return RegisterEventImageCommand.builder()
+                .organizerId(organizerId)
+                .eventId(eventId)
+                .objectKey(objectKey)
+                .build();
+    }
+}

@@ -3,6 +3,7 @@ package com.tiggle.core.organizer.presentation;
 import com.tiggle.core.organizer.application.SeatLayoutSummary;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.util.List;
+import java.util.Objects;
 
 /** 회차 좌석 배치 일괄 교체 결과를 등급별 요약으로 반환하는 응답 DTO입니다. */
 @Schema(description = "좌석 배치 일괄 교체 요약 응답")
@@ -12,6 +13,7 @@ public record SeatLayoutResponse(
         @Schema(description = "등급별 가격 및 배정 좌석 수 요약") List<SeatGradeSummaryResponse> grades) {
 
     public static SeatLayoutResponse from(SeatLayoutSummary summary) {
+        Objects.requireNonNull(summary, "summary must not be null");
         List<SeatGradeSummaryResponse> gradeResponses = summary.grades().stream()
                 .map(grade -> new SeatGradeSummaryResponse(grade.id(), grade.name(), grade.price(), grade.seatCount()))
                 .toList();

@@ -17,6 +17,7 @@ import com.tiggle.core.organizer.domain.EventImageRepository;
 import com.tiggle.core.organizer.domain.EventRepository;
 import com.tiggle.core.organizer.domain.EventSchedule;
 import com.tiggle.core.organizer.domain.EventScheduleRepository;
+import com.tiggle.core.organizer.domain.EventUpdateSpec;
 import com.tiggle.core.organizer.domain.ScheduleStatus;
 import com.tiggle.core.organizer.domain.SeatGradeRepository;
 import com.tiggle.core.organizer.domain.SeatRepository;
@@ -350,10 +351,12 @@ class EventScheduleStatusSchedulerIntegrationTest {
 
                         lockedEvent.update(
                                 organizer.getId(),
-                                "동시 수정된 제목",
-                                lockedEvent.getDescription(),
-                                lockedEvent.getVenue(),
-                                lockedEvent.getCategory(),
+                                EventUpdateSpec.builder()
+                                        .title("동시 수정된 제목")
+                                        .description(lockedEvent.getDescription())
+                                        .venue(lockedEvent.getVenue())
+                                        .category(lockedEvent.getCategory())
+                                        .build(),
                                 false);
                     }))
                     .isInstanceOf(ObjectOptimisticLockingFailureException.class);

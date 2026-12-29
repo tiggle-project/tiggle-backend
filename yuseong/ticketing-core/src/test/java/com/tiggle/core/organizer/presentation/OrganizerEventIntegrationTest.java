@@ -20,10 +20,12 @@ import com.tiggle.core.organizer.domain.EventImageRepository;
 import com.tiggle.core.organizer.domain.EventRepository;
 import com.tiggle.core.organizer.domain.EventSchedule;
 import com.tiggle.core.organizer.domain.EventScheduleRepository;
+import com.tiggle.core.organizer.domain.EventUpdateSpec;
 import com.tiggle.core.organizer.domain.ScheduleStatus;
 import com.tiggle.core.organizer.domain.SeatGradeRepository;
 import com.tiggle.core.organizer.domain.SeatRepository;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -54,7 +56,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 class OrganizerEventIntegrationTest {
 
     private static final String ORGANIZER_EVENTS_PATH = "/api/v1/organizer/events";
-    private static final Instant BASE_NOW = Instant.parse("2026-12-15T00:00:00Z");
 
     @Autowired
     private TestRestTemplate restTemplate;
@@ -304,6 +305,30 @@ class OrganizerEventIntegrationTest {
     }
 
     @Test
+    @DisplayName("DB 상태가 SCHEDULED라도 예매 오픈 시각이 도래한 회차가 있으면 행사 수정을 409 Conflict로 거절한다")
+    void rejectsUpdateWhenScheduleSalesOpenAtReachedEvenIfStatusIsScheduled() throws Exception {
+        Member organizer = saveOrganizer("org-conflict-due", "org-conflict-due@tiggle.dev", "주최자정각");
+        String token = issueAccessToken(organizer);
+        Event event = saveEvent(organizer.getId());
+
+        Instant pastBase = Instant.now().truncatedTo(ChronoUnit.SECONDS).minusSeconds(120);
+        EventSchedule dueSchedule = EventSchedule.builder()
+                .eventId(event.getId())
+                .performanceAt(pastBase.plusSeconds(10800))
+                .salesOpenAt(pastBase.plusSeconds(60))
+                .salesCloseAt(pastBase.plusSeconds(7200))
+                .now(pastBase)
+                .build();
+        eventScheduleRepository.save(dueSchedule);
+
+        ResponseEntity<String> response = patchEvent(event.getId(), "{\"title\":\"정각 후 수정 시도\"}", token);
+
+        assertThat(response.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+        assertThat(objectMapper.readTree(response.getBody()).path("code").asText())
+                .isEqualTo("ORG_EVENT_NOT_MODIFIABLE");
+    }
+
+    @Test
     @DisplayName("존재하지 않는 eventId 수정 요청 시 404 Not Found를 반환한다")
     void returnsNotFoundWhenEventDoesNotExist() throws Exception {
         Member organizer = saveOrganizer("org-notfound-1", "org-notfound-1@tiggle.dev", "주최자");
@@ -333,10 +358,12 @@ class OrganizerEventIntegrationTest {
 
                     staleEvent.update(
                             organizer.getId(),
-                            "지연 수정",
-                            staleEvent.getDescription(),
-                            staleEvent.getVenue(),
-                            staleEvent.getCategory(),
+                            EventUpdateSpec.builder()
+                                    .title("지연 수정")
+                                    .description(staleEvent.getDescription())
+                                    .venue(staleEvent.getVenue())
+                                    .category(staleEvent.getCategory())
+                                    .build(),
                             false);
                 }))
                 .isInstanceOf(ObjectOptimisticLockingFailureException.class);
@@ -357,10 +384,11 @@ class OrganizerEventIntegrationTest {
         TransactionTemplate outerTx = new TransactionTemplate(transactionManager);
 
         assertThatThrownBy(() -> outerTx.executeWithoutResult(status -> {
-                    organizerEventCommandService.updateEvent(
-                            organizer.getId(),
-                            savedEvent.getId(),
-                            new UpdateEventCommand("예매 오픈과 경합한 수정 제목", null, null, null));
+                    organizerEventCommandService.updateEvent(UpdateEventCommand.builder()
+                            .organizerId(organizer.getId())
+                            .eventId(savedEvent.getId())
+                            .title("예매 오픈과 경합한 수정 제목")
+                            .build());
 
                     ScheduleStatusTransitionResult transitionResult =
                             transitionService.transitionDueSchedules(openTime);
@@ -387,7 +415,7 @@ class OrganizerEventIntegrationTest {
         ExecutorService executor = Executors.newSingleThreadExecutor();
         Future<ResponseEntity<String>> patchFuture;
         try {
-            // 선행 트랜잭션이 행 잠금을 유지한 상태에서 HTTP PATCH 요청이 UPDATE 단계까지 진입해 대기하도록 동기화한다.
+            // 낙관적 락 경합을 재현하기 위해 선행 트랜잭션이 행 잠금을 유지한 상태에서 HTTP PATCH 요청이 UPDATE 단계까지 진입해 대기하도록 동기화합니다.
             patchFuture = outerTx.execute(status -> {
                 jdbcTemplate.queryForObject("SELECT id FROM events WHERE id = ? FOR UPDATE", Long.class, saved.getId());
 
@@ -473,12 +501,13 @@ class OrganizerEventIntegrationTest {
     }
 
     private EventSchedule createScheduledSchedule(Long eventId) {
+        Instant base = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         return EventSchedule.builder()
                 .eventId(eventId)
-                .performanceAt(BASE_NOW.plusSeconds(10800))
-                .salesOpenAt(BASE_NOW.plusSeconds(3600))
-                .salesCloseAt(BASE_NOW.plusSeconds(7200))
-                .now(BASE_NOW)
+                .performanceAt(base.plusSeconds(10800))
+                .salesOpenAt(base.plusSeconds(3600))
+                .salesCloseAt(base.plusSeconds(7200))
+                .now(base)
                 .build();
     }
 

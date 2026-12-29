@@ -96,6 +96,32 @@ class MemberTest {
     }
 
     @Test
+    @DisplayName("탈퇴 가능 여부를 검증할 때 활성 일반 회원과 주최자는 통과하고 관리자와 기탈퇴 회원은 예외가 발생한다")
+    void validateWithdrawableChecksRoleAndStatusWithoutMutatingState() {
+        Member buyer = createBuyer();
+        Member organizer = createBuyer();
+        organizer.grantOrganizer();
+        Member admin = createAdmin();
+        Member withdrawn = createBuyer();
+        withdrawn.withdraw(Instant.parse("2026-12-04T06:00:00Z"));
+
+        buyer.validateWithdrawable();
+        organizer.validateWithdrawable();
+        assertThat(buyer.getStatus()).isEqualTo(MemberStatus.ACTIVE);
+        assertThat(buyer.getWithdrawnAt()).isNull();
+
+        assertThatThrownBy(admin::validateWithdrawable)
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(AuthErrorCode.ADMIN_WITHDRAWAL_NOT_ALLOWED);
+
+        assertThatThrownBy(withdrawn::validateWithdrawable)
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(AuthErrorCode.MEMBER_ALREADY_WITHDRAWN);
+    }
+
+    @Test
     @DisplayName("ADMIN 회원을 탈퇴 처리하면 도메인 예외가 발생한다")
     void withdrawAdminThrowsBusinessException() {
         Member admin = createAdmin();

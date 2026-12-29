@@ -86,14 +86,26 @@ public class Member extends BaseTimeEntity {
         this.role = Role.BUYER;
     }
 
-    public void withdraw(Instant withdrawnAt) {
-        Objects.requireNonNull(withdrawnAt, "withdrawnAt must not be null");
+    /** 탈퇴한 회원의 후속 쓰기 작업을 막기 위해 활성 상태 여부를 검증합니다. */
+    public void validateActive() {
+        if (this.status == MemberStatus.WITHDRAWN) {
+            throw new BusinessException(AuthErrorCode.MEMBER_ALREADY_WITHDRAWN);
+        }
+    }
+
+    /** 외부 탈퇴 가드 실행 전에 계정 자체의 탈퇴 가능 여부를 먼저 검증해 불필요한 타 도메인 조회와 상태 오염을 막습니다. */
+    public void validateWithdrawable() {
         if (this.role == Role.ADMIN) {
             throw new BusinessException(AuthErrorCode.ADMIN_WITHDRAWAL_NOT_ALLOWED);
         }
         if (this.status == MemberStatus.WITHDRAWN) {
             throw new BusinessException(AuthErrorCode.MEMBER_ALREADY_WITHDRAWN);
         }
+    }
+
+    public void withdraw(Instant withdrawnAt) {
+        Objects.requireNonNull(withdrawnAt, "withdrawnAt must not be null");
+        validateWithdrawable();
         this.status = MemberStatus.WITHDRAWN;
         this.withdrawnAt = withdrawnAt;
     }

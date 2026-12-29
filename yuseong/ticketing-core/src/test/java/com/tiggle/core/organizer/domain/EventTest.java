@@ -4,12 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import com.tiggle.core.common.error.BusinessException;
+import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
 class EventTest {
 
     @Test
-    void 유효한_정보로_행사를_생성하면_앞뒤_공백이_정리되어_저장된다() {
+    @DisplayName("유효한 정보로 행사를 생성하면 앞뒤 공백이 정리되어 저장된다")
+    void trimsFieldsWhenCreatingValidEvent() {
         Event event = Event.builder()
                 .organizerId(10L)
                 .title("  티글 콘서트  ")
@@ -26,7 +28,8 @@ class EventTest {
     }
 
     @Test
-    void 제목이나_설명이나_장소가_공백이면_도메인_예외가_발생한다() {
+    @DisplayName("제목이나 설명이나 장소가 공백이면 도메인 예외가 발생한다")
+    void rejectsBlankTitleDescriptionOrVenue() {
         assertThatThrownBy(() -> Event.builder()
                         .organizerId(10L)
                         .title("   ")
@@ -62,7 +65,8 @@ class EventTest {
     }
 
     @Test
-    void 카테고리가_없으면_도메인_예외가_발생한다() {
+    @DisplayName("카테고리가 없으면 도메인 예외가 발생한다")
+    void rejectsNullCategory() {
         assertThatThrownBy(() -> Event.builder()
                         .organizerId(10L)
                         .title("제목")
@@ -76,7 +80,8 @@ class EventTest {
     }
 
     @Test
-    void 소유_주최자가_아니면_권한_예외가_발생한다() {
+    @DisplayName("소유 주최자가 아니면 권한 예외가 발생한다")
+    void rejectsNonOwnerOrganizer() {
         Event event = Event.builder()
                 .organizerId(10L)
                 .title("제목")
@@ -97,7 +102,8 @@ class EventTest {
     }
 
     @Test
-    void 오픈되거나_마감된_회차가_없으면_소유_주최자가_행사_정보를_수정할_수_있다() {
+    @DisplayName("오픈되거나 마감된 회차가 없으면 소유 주최자가 행사 정보를 수정할 수 있다")
+    void updatesEventWhenNoOpenedOrClosedScheduleExists() {
         Event event = Event.builder()
                 .organizerId(10L)
                 .title("기존 제목")
@@ -106,7 +112,15 @@ class EventTest {
                 .category(EventCategory.CONCERT)
                 .build();
 
-        event.update(10L, "수정 제목", "수정 설명", "수정 장소", EventCategory.FESTIVAL, false);
+        event.update(
+                10L,
+                EventUpdateSpec.builder()
+                        .title("수정 제목")
+                        .description("수정 설명")
+                        .venue("수정 장소")
+                        .category(EventCategory.FESTIVAL)
+                        .build(),
+                false);
 
         assertThat(event.getTitle()).isEqualTo("수정 제목");
         assertThat(event.getDescription()).isEqualTo("수정 설명");
@@ -115,7 +129,8 @@ class EventTest {
     }
 
     @Test
-    void 오픈되거나_마감된_회차가_있으면_소유_주최자라도_행사_수정시_충돌_예외가_발생한다() {
+    @DisplayName("오픈되거나 마감된 회차가 있으면 소유 주최자라도 행사 수정 시 충돌 예외가 발생한다")
+    void rejectsUpdateWhenOpenedOrClosedScheduleExists() {
         Event event = Event.builder()
                 .organizerId(10L)
                 .title("기존 제목")
@@ -124,14 +139,22 @@ class EventTest {
                 .category(EventCategory.CONCERT)
                 .build();
 
-        assertThatThrownBy(() -> event.update(10L, "수정 제목", "수정 설명", "수정 장소", EventCategory.FESTIVAL, true))
+        EventUpdateSpec updateSpec = EventUpdateSpec.builder()
+                .title("수정 제목")
+                .description("수정 설명")
+                .venue("수정 장소")
+                .category(EventCategory.FESTIVAL)
+                .build();
+
+        assertThatThrownBy(() -> event.update(10L, updateSpec, true))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.EVENT_NOT_MODIFIABLE);
     }
 
     @Test
-    void 타_주최자가_행사를_수정하려_하면_회차_상태와_무관하게_권한_예외가_발생한다() {
+    @DisplayName("다른 주최자가 행사를 수정하려 하면 회차 상태와 무관하게 권한 예외가 발생한다")
+    void rejectsUpdateByOtherOrganizerRegardlessOfScheduleStatus() {
         Event event = Event.builder()
                 .organizerId(10L)
                 .title("기존 제목")
@@ -140,7 +163,14 @@ class EventTest {
                 .category(EventCategory.CONCERT)
                 .build();
 
-        assertThatThrownBy(() -> event.update(99L, "수정 제목", "수정 설명", "수정 장소", EventCategory.FESTIVAL, true))
+        EventUpdateSpec updateSpec = EventUpdateSpec.builder()
+                .title("수정 제목")
+                .description("수정 설명")
+                .venue("수정 장소")
+                .category(EventCategory.FESTIVAL)
+                .build();
+
+        assertThatThrownBy(() -> event.update(99L, updateSpec, true))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.EVENT_FORBIDDEN);

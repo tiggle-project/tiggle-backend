@@ -1,12 +1,14 @@
 package com.tiggle.core.organizer.presentation;
 
-import com.tiggle.core.organizer.domain.Event;
+import com.tiggle.core.organizer.application.EventResult;
 import com.tiggle.core.organizer.domain.EventCategory;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.Objects;
+import lombok.Builder;
 
 /** 행사 등록 및 수정 응답 본문을 표현하는 DTO입니다. */
+@Builder
 @Schema(description = "행사 등록 및 수정 응답")
 public record EventResponse(
         @Schema(description = "행사 식별자", example = "1") Long id,
@@ -31,16 +33,17 @@ public record EventResponse(
         @Schema(description = "수정 시각 (UTC)", example = "2026-11-30T01:20:00Z")
         Instant updatedAt) {
 
-    public static EventResponse from(Event event) {
+    public static EventResponse from(EventResult event) {
         Objects.requireNonNull(event, "event must not be null");
-        return new EventResponse(
-                event.getId(),
-                event.getOrganizerId(),
-                event.getTitle(),
-                event.getDescription(),
-                event.getVenue(),
-                event.getCategory(),
-                event.getCreatedAt(),
-                event.getUpdatedAt());
+        return EventResponse.builder()
+                .id(event.id())
+                .organizerId(event.organizerId())
+                .title(event.title())
+                .description(event.description())
+                .venue(event.venue())
+                .category(event.category())
+                .createdAt(event.createdAt())
+                .updatedAt(event.updatedAt())
+                .build();
     }
 }

@@ -4,8 +4,11 @@ import com.tiggle.core.organizer.application.EventSummary;
 import com.tiggle.core.organizer.domain.EventCategory;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.util.Objects;
+import lombok.Builder;
 
 /** 공개 행사 목록 조회 응답 DTO입니다. */
+@Builder
 @Schema(description = "공개 행사 목록 조회 응답 항목")
 public record EventSummaryResponse(
         @Schema(description = "행사 식별자", example = "1") Long id,
@@ -34,14 +37,16 @@ public record EventSummaryResponse(
         Instant earliestPerformanceAt) {
 
     public static EventSummaryResponse from(EventSummary summary) {
-        return new EventSummaryResponse(
-                summary.id(),
-                summary.title(),
-                summary.venue(),
-                summary.category(),
-                summary.createdAt(),
-                summary.updatedAt(),
-                summary.thumbnailUrl(),
-                summary.earliestPerformanceAt());
+        Objects.requireNonNull(summary, "summary must not be null");
+        return EventSummaryResponse.builder()
+                .id(summary.id())
+                .title(summary.title())
+                .venue(summary.venue())
+                .category(summary.category())
+                .createdAt(summary.createdAt())
+                .updatedAt(summary.updatedAt())
+                .thumbnailUrl(summary.thumbnailUrl())
+                .earliestPerformanceAt(summary.earliestPerformanceAt())
+                .build();
     }
 }

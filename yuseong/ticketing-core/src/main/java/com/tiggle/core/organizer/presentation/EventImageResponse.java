@@ -3,8 +3,11 @@ package com.tiggle.core.organizer.presentation;
 import com.tiggle.core.organizer.application.RegisteredEventImage;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
+import java.util.Objects;
+import lombok.Builder;
 
 /** 완료 등록된 행사 이미지 정보를 반환하는 응답 DTO입니다. */
+@Builder
 @Schema(description = "행사 이미지 등록 응답")
 public record EventImageResponse(
         @Schema(description = "이미지 식별자", example = "1") Long id,
@@ -27,13 +30,15 @@ public record EventImageResponse(
         @Schema(description = "등록 시각 (UTC)") Instant createdAt) {
 
     public static EventImageResponse from(RegisteredEventImage image) {
-        return new EventImageResponse(
-                image.id(),
-                image.eventId(),
-                image.objectKey(),
-                image.url(),
-                image.contentType(),
-                image.fileSize(),
-                image.createdAt());
+        Objects.requireNonNull(image, "image must not be null");
+        return EventImageResponse.builder()
+                .id(image.id())
+                .eventId(image.eventId())
+                .objectKey(image.objectKey())
+                .url(image.url())
+                .contentType(image.contentType())
+                .fileSize(image.fileSize())
+                .createdAt(image.createdAt())
+                .build();
     }
 }

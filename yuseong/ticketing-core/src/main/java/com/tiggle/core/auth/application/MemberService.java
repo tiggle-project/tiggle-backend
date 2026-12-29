@@ -1,14 +1,15 @@
 package com.tiggle.core.auth.application;
 
+import com.tiggle.core.auth.api.MemberWithdrawalGuard;
 import com.tiggle.core.auth.domain.AssignableRole;
 import com.tiggle.core.auth.domain.AuthErrorCode;
 import com.tiggle.core.auth.domain.AuthenticatedMember;
 import com.tiggle.core.auth.domain.Member;
 import com.tiggle.core.auth.domain.MemberRepository;
 import com.tiggle.core.auth.domain.MemberStatus;
-import com.tiggle.core.auth.domain.SocialProvider;
 import com.tiggle.core.common.error.BusinessException;
 import java.time.Clock;
+import java.util.List;
 import java.util.Objects;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -25,6 +26,7 @@ public class MemberService {
 
     private final MemberRepository memberRepository;
     private final AuthTokenService authTokenService;
+    private final List<MemberWithdrawalGuard> memberWithdrawalGuards;
     private final Clock clock;
     private final TransactionTemplate transactionTemplate;
     private final TransactionTemplate requiresNewTransactionTemplate;
@@ -33,9 +35,12 @@ public class MemberService {
             MemberRepository memberRepository,
             PlatformTransactionManager transactionManager,
             AuthTokenService authTokenService,
+            List<MemberWithdrawalGuard> memberWithdrawalGuards,
             Clock clock) {
         this.memberRepository = memberRepository;
         this.authTokenService = authTokenService;
+        this.memberWithdrawalGuards =
+                List.copyOf(Objects.requireNonNull(memberWithdrawalGuards, "memberWithdrawalGuards must not be null"));
         this.clock = clock;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.requiresNewTransactionTemplate = new TransactionTemplate(transactionManager);
@@ -43,21 +48,24 @@ public class MemberService {
     }
 
     @Transactional(readOnly = true)
-    public Member getMyInfo(Long memberId) {
+    public MemberInfo getMyInfo(Long memberId) {
         return memberRepository
                 .findById(memberId)
                 .filter(member -> member.getStatus() == MemberStatus.ACTIVE)
+                .map(MemberInfo::from)
                 .orElseThrow(() -> new BusinessException(AuthErrorCode.MEMBER_NOT_FOUND));
     }
 
-    public Member findOrRegisterSocialMember(SocialProvider provider, String providerId, String email, String name) {
-        return memberRepository
-                .findActiveByProviderAndProviderId(provider, providerId)
-                .orElseGet(() -> registerSocialMember(provider, providerId, email, name));
+    public MemberInfo findOrRegisterSocialMember(SocialMemberProfile profile) {
+        Objects.requireNonNull(profile, "profile must not be null");
+        Member member = memberRepository
+                .findActiveByProviderAndProviderId(profile.provider(), profile.providerId())
+                .orElseGet(() -> registerSocialMember(profile));
+        return MemberInfo.from(member);
     }
 
     @Transactional
-    public Member updateMemberRole(Long memberId, AssignableRole targetRole) {
+    public MemberRoleResult updateMemberRole(Long memberId, AssignableRole targetRole) {
         Objects.requireNonNull(memberId, "memberId must not be null");
         Objects.requireNonNull(targetRole, "targetRole must not be null");
 
@@ -72,7 +80,7 @@ public class MemberService {
         }
 
         log.info("회원 권한을 변경했습니다. memberId={}, role={}", memberId, member.getRole());
-        return member;
+        return MemberRoleResult.from(member);
     }
 
     public void withdrawMe(AuthenticatedMember authenticatedMember) {
@@ -81,8 +89,12 @@ public class MemberService {
 
         transactionTemplate.executeWithoutResult(status -> {
             Member member = memberRepository
-                    .findById(memberId)
+                    .findByIdForUpdate(memberId)
                     .orElseThrow(() -> new BusinessException(AuthErrorCode.MEMBER_NOT_FOUND));
+            member.validateWithdrawable();
+            for (MemberWithdrawalGuard guard : memberWithdrawalGuards) {
+                guard.validateWithdrawable(memberId);
+            }
             member.withdraw(clock.instant());
         });
 
@@ -98,22 +110,25 @@ public class MemberService {
         }
     }
 
-    private Member registerSocialMember(SocialProvider provider, String providerId, String email, String name) {
+    private Member registerSocialMember(SocialMemberProfile profile) {
         try {
             Member savedMember = requiresNewTransactionTemplate.execute(status -> {
                 Member newMember = Member.builder()
-                        .provider(provider)
-                        .providerId(providerId)
-                        .email(email)
-                        .name(name)
+                        .provider(profile.provider())
+                        .providerId(profile.providerId())
+                        .email(profile.email())
+                        .name(profile.name())
                         .build();
                 return memberRepository.saveAndFlush(newMember);
             });
             return Objects.requireNonNull(savedMember, "저장된 회원 객체는 null일 수 없습니다.");
         } catch (DataIntegrityViolationException exception) {
-            log.warn("동시에 들어온 소셜 최초 가입 요청이 충돌하여 기존 활성 회원을 다시 조회합니다. provider={}, providerId={}", provider, providerId);
+            log.warn(
+                    "동시에 들어온 소셜 최초 가입 요청이 충돌하여 기존 활성 회원을 다시 조회합니다. provider={}, providerId={}",
+                    profile.provider(),
+                    profile.providerId());
             return memberRepository
-                    .findActiveByProviderAndProviderId(provider, providerId)
+                    .findActiveByProviderAndProviderId(profile.provider(), profile.providerId())
                     .orElseThrow(() -> exception);
         }
     }

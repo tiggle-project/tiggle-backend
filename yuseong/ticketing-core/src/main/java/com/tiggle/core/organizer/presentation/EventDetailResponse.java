@@ -6,8 +6,11 @@ import com.tiggle.core.organizer.domain.ScheduleStatus;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
+import lombok.Builder;
 
 /** 공개 행사 상세 조회 응답 DTO입니다. */
+@Builder
 @Schema(description = "공개 행사 상세 조회 응답")
 public record EventDetailResponse(
         @Schema(description = "행사 식별자", example = "1") Long id,
@@ -41,20 +44,22 @@ public record EventDetailResponse(
     }
 
     public static EventDetailResponse from(EventDetail detail) {
+        Objects.requireNonNull(detail, "detail must not be null");
         List<EventImageResponse> imageResponses =
                 detail.images().stream().map(EventImageResponse::from).toList();
         List<ScheduleDetailResponse> scheduleResponses =
                 detail.schedules().stream().map(ScheduleDetailResponse::from).toList();
-        return new EventDetailResponse(
-                detail.id(),
-                detail.title(),
-                detail.description(),
-                detail.venue(),
-                detail.category(),
-                detail.createdAt(),
-                detail.updatedAt(),
-                imageResponses,
-                scheduleResponses);
+        return EventDetailResponse.builder()
+                .id(detail.id())
+                .title(detail.title())
+                .description(detail.description())
+                .venue(detail.venue())
+                .category(detail.category())
+                .createdAt(detail.createdAt())
+                .updatedAt(detail.updatedAt())
+                .images(imageResponses)
+                .schedules(scheduleResponses)
+                .build();
     }
 
     /** 공개 행사 이미지 응답 항목입니다. */
@@ -66,11 +71,13 @@ public record EventDetailResponse(
             String url) {
 
         public static EventImageResponse from(EventDetail.EventImageDetail detail) {
+            Objects.requireNonNull(detail, "detail must not be null");
             return new EventImageResponse(detail.id(), detail.url());
         }
     }
 
     /** 공개 회차 및 등급별 좌석 요약 응답 항목입니다. */
+    @Builder
     @Schema(description = "회차 및 등급별 좌석 요약 정보")
     public record ScheduleDetailResponse(
             @Schema(description = "회차 식별자", example = "10") Long id,
@@ -97,16 +104,18 @@ public record EventDetailResponse(
         }
 
         public static ScheduleDetailResponse from(EventDetail.ScheduleDetail detail) {
+            Objects.requireNonNull(detail, "detail must not be null");
             List<SeatGradeDetailResponse> gradeResponses =
                     detail.grades().stream().map(SeatGradeDetailResponse::from).toList();
-            return new ScheduleDetailResponse(
-                    detail.id(),
-                    detail.performanceAt(),
-                    detail.salesOpenAt(),
-                    detail.salesCloseAt(),
-                    detail.status(),
-                    detail.totalSeatCount(),
-                    gradeResponses);
+            return ScheduleDetailResponse.builder()
+                    .id(detail.id())
+                    .performanceAt(detail.performanceAt())
+                    .salesOpenAt(detail.salesOpenAt())
+                    .salesCloseAt(detail.salesCloseAt())
+                    .status(detail.status())
+                    .totalSeatCount(detail.totalSeatCount())
+                    .grades(gradeResponses)
+                    .build();
         }
     }
 
@@ -122,6 +131,7 @@ public record EventDetailResponse(
             @Schema(description = "등급 좌석 수", example = "40") long seatCount) {
 
         public static SeatGradeDetailResponse from(EventDetail.SeatGradeDetail detail) {
+            Objects.requireNonNull(detail, "detail must not be null");
             return new SeatGradeDetailResponse(detail.id(), detail.name(), detail.price(), detail.seatCount());
         }
     }

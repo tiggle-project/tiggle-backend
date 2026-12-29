@@ -4,8 +4,10 @@ import com.tiggle.core.organizer.domain.EventCategory;
 import com.tiggle.core.organizer.domain.ScheduleStatus;
 import java.time.Instant;
 import java.util.List;
+import lombok.Builder;
 
 /** 공개 행사 상세 조회용 읽기 모델입니다. */
+@Builder
 public record EventDetail(
         Long id,
         String title,
@@ -26,6 +28,7 @@ public record EventDetail(
     public record EventImageDetail(Long id, String url) {}
 
     /** 공개 회차 및 등급별 좌석 요약 정보입니다. */
+    @Builder
     public record ScheduleDetail(
             Long id,
             Instant performanceAt,

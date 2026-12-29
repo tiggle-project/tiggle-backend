@@ -1,6 +1,6 @@
 # 마일스톤 간 이월 과제 백로그
 
-> 최종 갱신: 2026-12-24. 이전 마일스톤에서 의도적으로 후속 단계에 넘긴 기능 연결, 성능 측정, 품질 정비 및 정책 동기화 과제를 추적하는 단일 문서입니다. 새 마일스톤이나 이슈의 작업 단위 계획을 수립할 때 [work-unit-guide.md](harness/work-unit-guide.md) 절차에 따라 현재 단계에 해당하는 이월 과제를 먼저 확인하고 작업 단위에 반영합니다.
+> 최종 갱신: 2026-12-28. 이전 마일스톤에서 의도적으로 후속 단계에 넘긴 기능 연결, 성능 측정, 품질 정비 및 정책 동기화 과제를 추적하는 단일 문서입니다. 새 마일스톤이나 이슈의 작업 단위 계획을 수립할 때 [work-unit-guide.md](harness/work-unit-guide.md) 절차에 따라 현재 단계에 해당하는 이월 과제를 먼저 확인하고 작업 단위에 반영합니다.
 
 ## 상태 범례
 
@@ -12,15 +12,15 @@
 
 ### M1-3 좌석 조회와 예약
 
-- **BL-001 (`open`)**: `AUTH-05` 회원 탈퇴 시 진행 중 예약 검사 연결
-  - **출처**: [handoff-m1-1.md](handoff/handoff-m1-1.md) (M1-1 U7)
-  - **배경과 내용**: M1-1 시점에는 예약 도메인이 아직 없어 회원 탈퇴 시 진행 중 예약 존재 여부 검사를 연결하지 못했습니다. M1-3 작업 5에서 `reservation` 공개 API를 통해 진행 중 예약이 있는 회원의 탈퇴를 거절하도록 연결합니다.
-  - **완료 조건**: 진행 중 예약이 있을 때 탈퇴 거절(`409`)과 없을 때 정상 탈퇴를 확인하는 통합 테스트가 통과합니다.
+- **BL-001 (`done`)**: `AUTH-05` 회원 탈퇴 시 진행 중 예약 검사 연결
+  - **출처**: [handoff-m1-1.md](handoff/handoff-m1-1.md) (M1-1 U7), [m1-3.md](work-units/m1-3.md) (M1-3 U7 편입)
+  - **배경과 내용**: M1-1 시점에는 예약 도메인이 아직 없어 회원 탈퇴 시 진행 중 예약 존재 여부 검사를 연결하지 못했습니다. 도메인 간 순환 참조를 막기 위해 `auth.api`에 `MemberWithdrawalGuard` 포트를 두고 `reservation` 도메인이 이를 구현해 DB 상태가 `PENDING` 또는 `CONFIRMED`인 예약이 있는 회원의 탈퇴를 거절(`409`, `RSV_ACTIVE_RESERVATION_EXISTS`)하도록 M1-3 U7에서 연결했습니다.
+  - **완료 조건**: 진행 중 예약이 있을 때 탈퇴 거절(`409`)과 없을 때 정상 탈퇴를 확인하는 통합 테스트가 통과합니다. (반영 완료)
 
-- **BL-009 (`open`)**: 예매 및 대기열 진입 시 서버 시각 기준 실시간 검증과 주최자 수정 제한 동기화
-  - **출처**: [ADR-005-schedule-transition-batch-loop-and-realtime-time-validation.md](adr/ADR-005-schedule-transition-batch-loop-and-realtime-time-validation.md), [handoff-m1-2.md](handoff/handoff-m1-2.md)
+- **BL-009 (`done`)**: 예매 및 대기열 진입 시 서버 시각 기준 실시간 검증과 주최자 수정 제한 동기화
+  - **출처**: [ADR-005-schedule-transition-batch-loop-and-realtime-time-validation.md](adr/ADR-005-schedule-transition-batch-loop-and-realtime-time-validation.md), [handoff-m1-2.md](handoff/handoff-m1-2.md), [m1-3.md](work-units/m1-3.md) (M1-3 U1, U2, U4 편입)
   - **배경과 내용**: 정각 20:00:00에 스케줄러가 DB의 `status` 컬럼을 `OPEN`으로 커밋하기 전의 짧은 틈(수백 밀리초~수 초)에서도 예매와 대기열 진입이 0초 지연으로 동작해야 합니다. M1-3에서 예매 진입(및 추후 대기열 진입) 시 클라이언트 시각이 아닌 서버 수신 시각(`Clock.instant()`) 기준으로 `status != CLOSED && salesOpenAt <= now < salesCloseAt`이면 통과시키고, 정각 락 경합을 피하기 위해 DB `status` 갱신은 스케줄러에 위임합니다. 아울러 정각 새로고침 시 버튼 활성화를 위해 행사 상세 조회 응답의 유효 상태(`effectiveStatus(now)`) 계산을 함께 검토하고, 정각 직후 수정과 예매의 충돌을 막기 위해 `OrganizerScheduleService.replaceSeatLayout`과 `OrganizerEventCommandService.updateEvent`의 제한 조건에도 `salesOpenAt <= now` 차단을 동기화합니다.
-  - **완료 조건**: 정각 직후 아직 DB `status`가 `SCHEDULED`인 회차에서 서버 시각 기준으로 예매가 허용되고, 오픈 시각 이전 요청과 마감 시각 이후 요청은 거절되며, 오픈 시각이 도래한 `SCHEDULED` 회차의 좌석 배치 교체와 행사 수정이 차단되는 단위 및 통합 테스트가 통과합니다.
+  - **완료 조건**: 정각 직후 아직 DB `status`가 `SCHEDULED`인 회차에서 서버 시각 기준으로 예매가 허용되고, 오픈 시각 이전 요청과 마감 시각 이후 요청은 거절되며, 오픈 시각이 도래한 `SCHEDULED` 회차의 좌석 배치 교체와 행사 수정이 차단되는 단위 및 통합 테스트가 통과합니다. (`U1`, `U2`, `U4` 반영 완료)
 
 ### M2 동시성 1차 및 M4 성능 측정
 
@@ -38,6 +38,11 @@
   - **출처**: PR `#6` 코드 리뷰 `P4`, [EventRepository.java](../ticketing-core/src/main/java/com/tiggle/core/organizer/domain/EventRepository.java), [OrganizerEventQueryService.java](../ticketing-core/src/main/java/com/tiggle/core/organizer/application/OrganizerEventQueryService.java)
   - **배경과 내용**: 주최자 내 행사 목록 조회(`GET /api/v1/organizer/events`)는 `WHERE organizer_id = ?` 조건과 기본 정렬 `ORDER BY created_at DESC, id DESC`를 실행하지만, 현재 `events` 테이블에는 단일 컬럼 인덱스 `idx_events_organizer_id (organizer_id)`만 남아 있어 기본 목록 조회 시 별도의 정렬 단계가 필요합니다. 대량 행사 데이터를 시딩한 환경에서 `EXPLAIN (ANALYZE, BUFFERS)`로 실제 정렬 비용을 측정하고, 병목이 확인되면 `V7` 이상 Flyway 마이그레이션으로 `(organizer_id, created_at DESC, id DESC)` 복합 인덱스를 추가하면서 선두 컬럼이 겹치는 기존 `idx_events_organizer_id`를 제거하는 방안을 검토합니다.
   - **완료 조건**: 대량 데이터 기준 `EXPLAIN (ANALYZE, BUFFERS)` 전후 실행 계획과 실측 수치를 문서화하고, 현행 유지 또는 복합 인덱스 마이그레이션 반영 결과를 기록합니다.
+
+- **BL-013 (`open`)**: `BenchDataSeeder.readSeededSeats()`의 `HOT` 분포 `SOLD` 좌석 이중 메모리 적재 개선
+  - **출처**: PR `#7` 코드 리뷰 `P3`, [BenchDataSeeder.java](../ticketing-core/src/main/java/com/tiggle/core/bench/BenchDataSeeder.java)
+  - **배경과 내용**: `HOT` 분포로 대량 좌석(예: 20만 석 이상)을 시딩할 때 `readSeededSeats()`가 모든 `SOLD` 좌석을 `soldSeats` 리스트에 담고, `insertConfirmedReservations()`가 다시 `reservationSeatRows` 리스트에 복사해 힙 사용량이 두 배로 늘어납니다. `M4` 성능 측정에서 대량 시딩을 수행할 때 배치 단위로 소비하도록 구조를 정리합니다.
+  - **완료 조건**: `HOT` 분포 대량 시딩에서 중간 `reservationSeatRows` 전체 적재가 제거되고 `BenchDataSeederIntegrationTest`가 통과합니다.
 
 ### M3-2 Outbox와 Kafka
 

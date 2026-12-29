@@ -18,16 +18,19 @@ import com.tiggle.core.organizer.domain.EventScheduleRepository;
 import com.tiggle.core.organizer.domain.EventSearchCondition;
 import com.tiggle.core.organizer.domain.EventSearchRepository;
 import com.tiggle.core.organizer.domain.OrganizerErrorCode;
+import com.tiggle.core.organizer.domain.ScheduleStatus;
 import com.tiggle.core.organizer.domain.SeatGrade;
 import com.tiggle.core.organizer.domain.SeatGradeRepository;
 import com.tiggle.core.organizer.domain.SeatRepository;
+import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
@@ -63,8 +66,21 @@ class EventQueryServiceTest {
     @Mock
     private EventImageUrlResolver eventImageUrlResolver;
 
-    @InjectMocks
     private EventQueryService eventQueryService;
+
+    @BeforeEach
+    void setUp() {
+        Clock fixedClock = Clock.fixed(BASE_NOW, ZoneOffset.UTC);
+        eventQueryService = new EventQueryService(
+                eventRepository,
+                eventSearchRepository,
+                eventScheduleRepository,
+                seatGradeRepository,
+                seatRepository,
+                eventImageRepository,
+                eventImageUrlResolver,
+                fixedClock);
+    }
 
     @Test
     @DisplayName("공개 행사 목록 검색 시 행사별 첫 번째 이미지 URL과 가장 빠른 공연 일시를 일괄 보강한다")
@@ -166,11 +182,50 @@ class EventQueryServiceTest {
         assertThat(detail.schedules()).hasSize(1);
 
         EventDetail.ScheduleDetail scheduleDetail = detail.schedules().get(0);
+        assertThat(scheduleDetail.status()).isEqualTo(ScheduleStatus.SCHEDULED);
         assertThat(scheduleDetail.totalSeatCount()).isEqualTo(30L);
         assertThat(scheduleDetail.grades())
                 .containsExactly(
                         new EventDetail.SeatGradeDetail(201L, "VIP", 150000, 30L),
                         new EventDetail.SeatGradeDetail(202L, "R", 110000, 0L));
+    }
+
+    @Test
+    @DisplayName("공개 행사 상세 조회 시 DB 상태가 SCHEDULED라도 서버 시각 기준으로 OPEN과 CLOSED 유효 상태를 반환한다")
+    void getsEventDetailWithEffectiveScheduleStatusesByServerClock() {
+        Event event = createEvent(1L, "티글 페스티벌");
+        EventSchedule dueOpenSchedule = EventSchedule.builder()
+                .eventId(1L)
+                .performanceAt(BASE_NOW.plusSeconds(7200))
+                .salesOpenAt(BASE_NOW)
+                .salesCloseAt(BASE_NOW.plusSeconds(3600))
+                .now(BASE_NOW.minusSeconds(60))
+                .build();
+        ReflectionTestUtils.setField(dueOpenSchedule, "id", 101L);
+
+        EventSchedule dueCloseSchedule = EventSchedule.builder()
+                .eventId(1L)
+                .performanceAt(BASE_NOW.plusSeconds(3600))
+                .salesOpenAt(BASE_NOW.minusSeconds(3600))
+                .salesCloseAt(BASE_NOW)
+                .now(BASE_NOW.minusSeconds(7200))
+                .build();
+        ReflectionTestUtils.setField(dueCloseSchedule, "id", 102L);
+
+        given(eventRepository.findById(1L)).willReturn(Optional.of(event));
+        given(eventImageRepository.findByEventIdOrderByIdAsc(1L)).willReturn(List.of());
+        given(eventScheduleRepository.findByEventIdOrderByPerformanceAtAsc(1L))
+                .willReturn(List.of(dueCloseSchedule, dueOpenSchedule));
+        given(seatGradeRepository.findByScheduleIdInOrderByIdAsc(List.of(102L, 101L)))
+                .willReturn(List.of());
+        given(seatRepository.countByScheduleIdsAndSeatGrade(List.of(102L, 101L)))
+                .willReturn(List.of());
+
+        EventDetail detail = eventQueryService.getEventDetail(1L);
+
+        assertThat(detail.schedules()).hasSize(2);
+        assertThat(detail.schedules().get(0).status()).isEqualTo(ScheduleStatus.CLOSED);
+        assertThat(detail.schedules().get(1).status()).isEqualTo(ScheduleStatus.OPEN);
     }
 
     @Test

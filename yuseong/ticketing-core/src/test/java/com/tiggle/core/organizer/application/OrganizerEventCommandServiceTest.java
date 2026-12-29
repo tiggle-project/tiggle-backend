@@ -14,12 +14,15 @@ import com.tiggle.core.organizer.domain.EventRepository;
 import com.tiggle.core.organizer.domain.EventScheduleRepository;
 import com.tiggle.core.organizer.domain.OrganizerErrorCode;
 import com.tiggle.core.organizer.domain.ScheduleStatus;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -30,6 +33,7 @@ class OrganizerEventCommandServiceTest {
     private static final Long ORGANIZER_ID = 10L;
     private static final Long OTHER_ORGANIZER_ID = 20L;
     private static final Long EVENT_ID = 100L;
+    private static final Instant FIXED_NOW = Instant.parse("2026-12-16T00:00:00Z");
 
     @Mock
     private EventRepository eventRepository;
@@ -37,8 +41,14 @@ class OrganizerEventCommandServiceTest {
     @Mock
     private EventScheduleRepository eventScheduleRepository;
 
-    @InjectMocks
     private OrganizerEventCommandService organizerEventCommandService;
+
+    @BeforeEach
+    void setUp() {
+        Clock fixedClock = Clock.fixed(FIXED_NOW, ZoneOffset.UTC);
+        organizerEventCommandService =
+                new OrganizerEventCommandService(eventRepository, eventScheduleRepository, fixedClock);
+    }
 
     @Test
     @DisplayName("유효한 입력으로 행사를 등록하면 저장된 행사를 반환한다")
@@ -49,24 +59,32 @@ class OrganizerEventCommandServiceTest {
             return event;
         });
 
-        Event created = organizerEventCommandService.createEvent(
-                ORGANIZER_ID, new CreateEventCommand("티글 콘서트", "연말 단독 콘서트입니다.", "올림픽홀", EventCategory.CONCERT));
+        EventResult created = organizerEventCommandService.createEvent(CreateEventCommand.builder()
+                .organizerId(ORGANIZER_ID)
+                .title("티글 콘서트")
+                .description("연말 단독 콘서트입니다.")
+                .venue("올림픽홀")
+                .category(EventCategory.CONCERT)
+                .build());
 
-        assertThat(created.getId()).isEqualTo(EVENT_ID);
-        assertThat(created.getOrganizerId()).isEqualTo(ORGANIZER_ID);
-        assertThat(created.getTitle()).isEqualTo("티글 콘서트");
-        assertThat(created.getDescription()).isEqualTo("연말 단독 콘서트입니다.");
-        assertThat(created.getVenue()).isEqualTo("올림픽홀");
-        assertThat(created.getCategory()).isEqualTo(EventCategory.CONCERT);
+        assertThat(created.id()).isEqualTo(EVENT_ID);
+        assertThat(created.organizerId()).isEqualTo(ORGANIZER_ID);
+        assertThat(created.title()).isEqualTo("티글 콘서트");
+        assertThat(created.description()).isEqualTo("연말 단독 콘서트입니다.");
+        assertThat(created.venue()).isEqualTo("올림픽홀");
+        assertThat(created.category()).isEqualTo(EventCategory.CONCERT);
         verify(eventRepository).save(any(Event.class));
     }
 
     @Test
     @DisplayName("수정할 필드가 모두 null이면 저장소를 조회하지 않고 INVALID_EVENT_INPUT 예외를 던진다")
     void rejectsEmptyUpdateWithoutRepositoryLookup() {
-        UpdateEventCommand emptyCommand = new UpdateEventCommand(null, null, null, null);
+        UpdateEventCommand emptyCommand = UpdateEventCommand.builder()
+                .organizerId(ORGANIZER_ID)
+                .eventId(EVENT_ID)
+                .build();
 
-        assertThatThrownBy(() -> organizerEventCommandService.updateEvent(ORGANIZER_ID, EVENT_ID, emptyCommand))
+        assertThatThrownBy(() -> organizerEventCommandService.updateEvent(emptyCommand))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_EVENT_INPUT);
@@ -78,9 +96,13 @@ class OrganizerEventCommandServiceTest {
     @DisplayName("존재하지 않는 행사 수정 요청 시 EVENT_NOT_FOUND 예외를 던진다")
     void rejectsUpdateWhenEventDoesNotExist() {
         given(eventRepository.findByIdWithOptimisticForceIncrement(EVENT_ID)).willReturn(Optional.empty());
-        UpdateEventCommand command = new UpdateEventCommand("수정 제목", null, null, null);
+        UpdateEventCommand command = UpdateEventCommand.builder()
+                .organizerId(ORGANIZER_ID)
+                .eventId(EVENT_ID)
+                .title("수정 제목")
+                .build();
 
-        assertThatThrownBy(() -> organizerEventCommandService.updateEvent(ORGANIZER_ID, EVENT_ID, command))
+        assertThatThrownBy(() -> organizerEventCommandService.updateEvent(command))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.EVENT_NOT_FOUND);
@@ -93,9 +115,13 @@ class OrganizerEventCommandServiceTest {
     void rejectsUpdateByOtherOrganizerWithoutScheduleLookup() {
         Event event = createPersistedEvent();
         given(eventRepository.findByIdWithOptimisticForceIncrement(EVENT_ID)).willReturn(Optional.of(event));
-        UpdateEventCommand command = new UpdateEventCommand("수정 제목", null, null, null);
+        UpdateEventCommand command = UpdateEventCommand.builder()
+                .organizerId(OTHER_ORGANIZER_ID)
+                .eventId(EVENT_ID)
+                .title("수정 제목")
+                .build();
 
-        assertThatThrownBy(() -> organizerEventCommandService.updateEvent(OTHER_ORGANIZER_ID, EVENT_ID, command))
+        assertThatThrownBy(() -> organizerEventCommandService.updateEvent(command))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.EVENT_FORBIDDEN);
@@ -104,16 +130,20 @@ class OrganizerEventCommandServiceTest {
     }
 
     @Test
-    @DisplayName("OPEN 또는 CLOSED 회차가 하나라도 존재하면 소유 주최자라도 EVENT_NOT_MODIFIABLE 예외로 수정을 차단한다")
-    void rejectsUpdateWhenOpenedOrClosedScheduleExists() {
+    @DisplayName("OPEN 또는 CLOSED이거나 오픈 시각이 도래한 회차가 하나라도 존재하면 소유 주최자라도 EVENT_NOT_MODIFIABLE 예외로 수정을 차단한다")
+    void rejectsUpdateWhenNonModifiableScheduleExists() {
         Event event = createPersistedEvent();
         given(eventRepository.findByIdWithOptimisticForceIncrement(EVENT_ID)).willReturn(Optional.of(event));
-        given(eventScheduleRepository.existsByEventIdAndStatusIn(
-                        EVENT_ID, List.of(ScheduleStatus.OPEN, ScheduleStatus.CLOSED)))
+        given(eventScheduleRepository.existsNonModifiableSchedule(
+                        EVENT_ID, List.of(ScheduleStatus.OPEN, ScheduleStatus.CLOSED), FIXED_NOW))
                 .willReturn(true);
-        UpdateEventCommand command = new UpdateEventCommand("수정 제목", null, null, null);
+        UpdateEventCommand command = UpdateEventCommand.builder()
+                .organizerId(ORGANIZER_ID)
+                .eventId(EVENT_ID)
+                .title("수정 제목")
+                .build();
 
-        assertThatThrownBy(() -> organizerEventCommandService.updateEvent(ORGANIZER_ID, EVENT_ID, command))
+        assertThatThrownBy(() -> organizerEventCommandService.updateEvent(command))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.EVENT_NOT_MODIFIABLE);
@@ -122,21 +152,25 @@ class OrganizerEventCommandServiceTest {
     }
 
     @Test
-    @DisplayName("OPEN이나 CLOSED 회차가 없으면 전달된 필드만 갱신하고 null 필드는 기존 값을 유지한다")
+    @DisplayName("수정 불가 회차가 없으면 전달된 필드만 갱신하고 null 필드는 기존 값을 유지한다")
     void updatesOnlyProvidedFieldsWhenModifiable() {
         Event event = createPersistedEvent();
         given(eventRepository.findByIdWithOptimisticForceIncrement(EVENT_ID)).willReturn(Optional.of(event));
-        given(eventScheduleRepository.existsByEventIdAndStatusIn(
-                        EVENT_ID, List.of(ScheduleStatus.OPEN, ScheduleStatus.CLOSED)))
+        given(eventScheduleRepository.existsNonModifiableSchedule(
+                        EVENT_ID, List.of(ScheduleStatus.OPEN, ScheduleStatus.CLOSED), FIXED_NOW))
                 .willReturn(false);
 
-        Event updated = organizerEventCommandService.updateEvent(
-                ORGANIZER_ID, EVENT_ID, new UpdateEventCommand("변경된 제목", null, "변경된 장소", null));
+        EventResult updated = organizerEventCommandService.updateEvent(UpdateEventCommand.builder()
+                .organizerId(ORGANIZER_ID)
+                .eventId(EVENT_ID)
+                .title("변경된 제목")
+                .venue("변경된 장소")
+                .build());
 
-        assertThat(updated.getTitle()).isEqualTo("변경된 제목");
-        assertThat(updated.getDescription()).isEqualTo("원래 설명");
-        assertThat(updated.getVenue()).isEqualTo("변경된 장소");
-        assertThat(updated.getCategory()).isEqualTo(EventCategory.CONCERT);
+        assertThat(updated.title()).isEqualTo("변경된 제목");
+        assertThat(updated.description()).isEqualTo("원래 설명");
+        assertThat(updated.venue()).isEqualTo("변경된 장소");
+        assertThat(updated.category()).isEqualTo(EventCategory.CONCERT);
     }
 
     private Event createPersistedEvent() {

@@ -7,9 +7,14 @@ import com.tiggle.core.organizer.domain.EventRepository;
 import com.tiggle.core.organizer.domain.EventSchedule;
 import com.tiggle.core.organizer.domain.EventScheduleRepository;
 import com.tiggle.core.organizer.domain.SeatRepository;
+import com.tiggle.core.organizer.domain.SeatStatus;
+import java.time.Clock;
+import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
+import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -23,12 +28,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 public class OrganizerEventQueryService {
 
-    /** M1-3 예약 도메인 구현 전까지 회차별 판매 수는 0으로 반환합니다. */
-    private static final long INITIAL_SOLD_SEAT_COUNT = 0L;
-
     private final EventRepository eventRepository;
     private final EventScheduleRepository eventScheduleRepository;
     private final SeatRepository seatRepository;
+    private final Clock clock;
 
     /** 주최자 백오피스 목록 화면을 구성하기 위해 본인이 등록한 행사 목록과 회차별 좌석 및 판매 현황을 페이지네이션해 조회합니다. */
     public PageResponse<OrganizerEventSummary> getMyEvents(Long organizerId, int page, int size, String sort) {
@@ -37,50 +40,90 @@ public class OrganizerEventQueryService {
 
         Page<Event> eventPage = eventRepository.findByOrganizerId(organizerId, pageable);
         if (eventPage.isEmpty()) {
-            return PageResponse.from(eventPage.map(event -> toOrganizerEventSummary(event, List.of(), Map.of())));
+            return PageResponse.emptyFrom(eventPage);
         }
 
         List<Long> eventIds = eventPage.getContent().stream().map(Event::getId).toList();
         List<EventSchedule> schedules = eventScheduleRepository.findByEventIdInOrderByPerformanceAtAsc(eventIds);
         Map<Long, List<EventSchedule>> schedulesByEventId =
                 schedules.stream().collect(Collectors.groupingBy(EventSchedule::getEventId));
-        Map<Long, Long> seatCountByScheduleId = loadSeatCountByScheduleId(schedules);
+        Map<Long, ScheduleSeatCounts> seatCountsByScheduleId = loadSeatCountsByScheduleId(schedules);
+        Instant now = clock.instant();
 
         Page<OrganizerEventSummary> summaryPage = eventPage.map(event -> toOrganizerEventSummary(
-                event, schedulesByEventId.getOrDefault(event.getId(), List.of()), seatCountByScheduleId));
+                event, schedulesByEventId.getOrDefault(event.getId(), List.of()), seatCountsByScheduleId, now));
         return PageResponse.from(summaryPage);
     }
 
-    private Map<Long, Long> loadSeatCountByScheduleId(List<EventSchedule> schedules) {
+    private Map<Long, ScheduleSeatCounts> loadSeatCountsByScheduleId(List<EventSchedule> schedules) {
         if (schedules.isEmpty()) {
             return Map.of();
         }
         List<Long> scheduleIds = schedules.stream().map(EventSchedule::getId).toList();
-        return seatRepository.countByScheduleIds(scheduleIds).stream()
-                .collect(Collectors.toMap(
-                        SeatRepository.ScheduleSeatCount::getScheduleId,
-                        SeatRepository.ScheduleSeatCount::getSeatCount));
+        Map<Long, ScheduleSeatCounts> countsByScheduleId = new HashMap<>();
+        for (SeatRepository.ScheduleSeatStatusCount row : seatRepository.countByScheduleIdsGroupByStatus(scheduleIds)) {
+            countsByScheduleId.merge(
+                    row.getScheduleId(),
+                    ScheduleSeatCounts.of(row.getStatus(), row.getSeatCount()),
+                    ScheduleSeatCounts::plus);
+        }
+        return countsByScheduleId;
     }
 
     private OrganizerEventSummary toOrganizerEventSummary(
-            Event event, List<EventSchedule> schedules, Map<Long, Long> seatCountByScheduleId) {
+            Event event,
+            List<EventSchedule> schedules,
+            Map<Long, ScheduleSeatCounts> seatCountsByScheduleId,
+            Instant now) {
         List<OrganizerEventSummary.ScheduleSalesSummary> scheduleSummaries = schedules.stream()
-                .map(schedule -> new OrganizerEventSummary.ScheduleSalesSummary(
-                        schedule.getId(),
-                        schedule.getPerformanceAt(),
-                        schedule.getSalesOpenAt(),
-                        schedule.getSalesCloseAt(),
-                        schedule.getStatus(),
-                        seatCountByScheduleId.getOrDefault(schedule.getId(), 0L),
-                        INITIAL_SOLD_SEAT_COUNT))
+                .map(schedule -> {
+                    ScheduleSeatCounts counts =
+                            seatCountsByScheduleId.getOrDefault(schedule.getId(), ScheduleSeatCounts.ZERO);
+                    return OrganizerEventSummary.ScheduleSalesSummary.builder()
+                            .id(schedule.getId())
+                            .performanceAt(schedule.getPerformanceAt())
+                            .salesOpenAt(schedule.getSalesOpenAt())
+                            .salesCloseAt(schedule.getSalesCloseAt())
+                            .status(schedule.effectiveStatus(now))
+                            .totalSeatCount(counts.total())
+                            .heldSeatCount(counts.held())
+                            .soldSeatCount(counts.sold())
+                            .build();
+                })
                 .toList();
-        return new OrganizerEventSummary(
-                event.getId(),
-                event.getTitle(),
-                event.getVenue(),
-                event.getCategory(),
-                event.getCreatedAt(),
-                event.getUpdatedAt(),
-                scheduleSummaries);
+        return OrganizerEventSummary.builder()
+                .id(event.getId())
+                .title(event.getTitle())
+                .venue(event.getVenue())
+                .category(event.getCategory())
+                .createdAt(event.getCreatedAt())
+                .updatedAt(event.getUpdatedAt())
+                .schedules(scheduleSummaries)
+                .build();
+    }
+
+    @Builder
+    private record ScheduleSeatCounts(long total, long held, long sold) {
+
+        private static final ScheduleSeatCounts ZERO =
+                ScheduleSeatCounts.builder().total(0L).held(0L).sold(0L).build();
+
+        private static ScheduleSeatCounts of(SeatStatus status, long count) {
+            long held = status == SeatStatus.HELD ? count : 0L;
+            long sold = status == SeatStatus.SOLD ? count : 0L;
+            return ScheduleSeatCounts.builder()
+                    .total(count)
+                    .held(held)
+                    .sold(sold)
+                    .build();
+        }
+
+        private ScheduleSeatCounts plus(ScheduleSeatCounts other) {
+            return ScheduleSeatCounts.builder()
+                    .total(this.total + other.total)
+                    .held(this.held + other.held)
+                    .sold(this.sold + other.sold)
+                    .build();
+        }
     }
 }

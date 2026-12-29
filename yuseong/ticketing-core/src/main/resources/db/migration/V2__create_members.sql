@@ -13,7 +13,7 @@ CREATE TABLE members (
     CONSTRAINT chk_members_status CHECK (status IN ('ACTIVE', 'WITHDRAWN'))
 );
 
--- 탈퇴한 소셜 계정의 재가입을 허용하면서도 활성(ACTIVE) 상태 계정의 중복 생성은 DB 수준에서 차단한다.
+-- 탈퇴한 소셜 계정의 재가입을 허용하면서 활성(ACTIVE) 상태 계정의 중복 생성을 막기 위해 부분 유니크 인덱스를 생성합니다.
 CREATE UNIQUE INDEX uq_members_active_social_account
     ON members (provider, provider_id)
     WHERE status = 'ACTIVE';

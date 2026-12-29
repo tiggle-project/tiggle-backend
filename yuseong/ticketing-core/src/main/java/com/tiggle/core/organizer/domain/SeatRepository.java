@@ -12,19 +12,25 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
     /** 단일 회차의 좌석 배치 구성을 확인하기 위해 배정된 좌석 목록을 식별자 오름차순으로 조회합니다. */
     List<Seat> findByScheduleIdOrderByIdAsc(Long scheduleId);
 
+    /** 회차 좌석 조회 시 기존 복합 유니크 인덱스 순서를 그대로 활용하기 위해 구역과 열과 좌석 번호 오름차순으로 좌석을 조회합니다. */
+    List<Seat> findByScheduleIdOrderBySectionAscRowLabelAscSeatNumberAsc(Long scheduleId);
+
+    /** 좌석 선점과 해제 시 회차 소속 여부와 좌표 사전순 정렬을 한 번의 쿼리로 보장하기 위해 회차와 좌석 식별자 목록으로 조회합니다. */
+    List<Seat> findByScheduleIdAndIdInOrderBySectionAscRowLabelAscSeatNumberAsc(Long scheduleId, Collection<Long> ids);
+
     /** 좌석 배치 일괄 교체 시 외래 키 제약을 지키기 위해 등급 삭제보다 먼저 기존 좌석을 일괄 삭제합니다. */
     @Modifying(flushAutomatically = true, clearAutomatically = false)
     @Query("DELETE FROM Seat s WHERE s.scheduleId = :scheduleId")
     void deleteByScheduleId(@Param("scheduleId") Long scheduleId);
 
-    /** 주최자 내 행사 목록에서 N+1 없이 회차별 총 좌석 수를 구하기 위해 GROUP BY 한 번의 쿼리로 일괄 집계합니다. */
+    /** 주최자 내 행사 목록에서 N+1 없이 회차별 총 좌석 수와 선점 및 판매 좌석 수를 구하기 위해 상태별 좌석 수를 일괄 집계합니다. */
     @Query("""
-            SELECT s.scheduleId AS scheduleId, COUNT(s.id) AS seatCount
+            SELECT s.scheduleId AS scheduleId, s.status AS status, COUNT(s.id) AS seatCount
             FROM Seat s
             WHERE s.scheduleId IN :scheduleIds
-            GROUP BY s.scheduleId
+            GROUP BY s.scheduleId, s.status
             """)
-    List<ScheduleSeatCount> countByScheduleIds(@Param("scheduleIds") Collection<Long> scheduleIds);
+    List<ScheduleSeatStatusCount> countByScheduleIdsGroupByStatus(@Param("scheduleIds") Collection<Long> scheduleIds);
 
     /** 공개 행사 상세 조회에서 N+1 없이 회차와 좌석 등급별 좌석 수를 구하기 위해 GROUP BY 한 번의 쿼리로 일괄 집계합니다. */
     @Query("""
@@ -35,9 +41,11 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
             """)
     List<SeatGradeSeatCount> countByScheduleIdsAndSeatGrade(@Param("scheduleIds") Collection<Long> scheduleIds);
 
-    /** 회차별 총 좌석 수 집계 프로젝션입니다. */
-    interface ScheduleSeatCount {
+    /** 회차와 좌석 상태별 좌석 수 집계 프로젝션입니다. */
+    interface ScheduleSeatStatusCount {
         Long getScheduleId();
+
+        SeatStatus getStatus();
 
         long getSeatCount();
     }

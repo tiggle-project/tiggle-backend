@@ -94,7 +94,13 @@ public class JwtTokenProvider implements TokenProvider {
                 .signWith(signingKey, Jwts.SIG.HS256)
                 .compact();
 
-        return new IssuedToken(token, tokenType, jti, issuedAt, expiresAt);
+        return IssuedToken.builder()
+                .token(token)
+                .tokenType(tokenType)
+                .jti(jti)
+                .issuedAt(issuedAt)
+                .expiresAt(expiresAt)
+                .build();
     }
 
     private TokenClaims toTokenClaims(Claims claims, TokenType expectedType) {
@@ -119,7 +125,13 @@ public class JwtTokenProvider implements TokenProvider {
         }
 
         Instant preciseIssuedAt = resolveIssuedAt(claims, issuedAt);
-        return new TokenClaims(Long.valueOf(subject), actualType, jti, preciseIssuedAt, expiresAt.toInstant());
+        return TokenClaims.builder()
+                .memberId(Long.valueOf(subject))
+                .tokenType(actualType)
+                .jti(jti)
+                .issuedAt(preciseIssuedAt)
+                .expiresAt(expiresAt.toInstant())
+                .build();
     }
 
     private Instant resolveIssuedAt(Claims claims, Date standardIssuedAt) {

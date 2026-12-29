@@ -2,8 +2,8 @@ package com.tiggle.core.organizer.presentation;
 
 import com.tiggle.core.auth.api.CurrentMemberId;
 import com.tiggle.core.organizer.application.OrganizerScheduleService;
+import com.tiggle.core.organizer.application.ScheduleResult;
 import com.tiggle.core.organizer.application.SeatLayoutSummary;
-import com.tiggle.core.organizer.domain.EventSchedule;
 import jakarta.validation.Valid;
 import java.net.URI;
 import lombok.RequiredArgsConstructor;
@@ -29,8 +29,8 @@ public class OrganizerScheduleController implements OrganizerScheduleControllerD
             @CurrentMemberId Long organizerId,
             @PathVariable Long eventId,
             @Valid @RequestBody CreateScheduleRequest request) {
-        EventSchedule created = organizerScheduleService.createSchedule(organizerId, eventId, request.toCommand());
-        return ResponseEntity.created(URI.create("/api/v1/events/" + created.getEventId()))
+        ScheduleResult created = organizerScheduleService.createSchedule(request.toCommand(organizerId, eventId));
+        return ResponseEntity.created(URI.create("/api/v1/events/" + created.eventId()))
                 .body(ScheduleResponse.from(created));
     }
 
@@ -41,7 +41,7 @@ public class OrganizerScheduleController implements OrganizerScheduleControllerD
             @PathVariable Long scheduleId,
             @Valid @RequestBody ReplaceSeatLayoutRequest request) {
         SeatLayoutSummary summary =
-                organizerScheduleService.replaceSeatLayout(organizerId, scheduleId, request.toCommand());
+                organizerScheduleService.replaceSeatLayout(request.toCommand(organizerId, scheduleId));
         return SeatLayoutResponse.from(summary);
     }
 }

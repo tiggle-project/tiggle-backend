@@ -4,8 +4,10 @@ import com.tiggle.core.common.error.BusinessException;
 import com.tiggle.core.organizer.domain.Event;
 import com.tiggle.core.organizer.domain.EventRepository;
 import com.tiggle.core.organizer.domain.EventScheduleRepository;
+import com.tiggle.core.organizer.domain.EventUpdateSpec;
 import com.tiggle.core.organizer.domain.OrganizerErrorCode;
 import com.tiggle.core.organizer.domain.ScheduleStatus;
+import java.time.Clock;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
@@ -17,7 +19,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
 public class OrganizerEventCommandService {
 
     private static final List<ScheduleStatus> NON_MODIFIABLE_STATUSES =
@@ -25,11 +26,12 @@ public class OrganizerEventCommandService {
 
     private final EventRepository eventRepository;
     private final EventScheduleRepository eventScheduleRepository;
+    private final Clock clock;
 
     @Transactional
-    public Event createEvent(Long organizerId, CreateEventCommand command) {
-        Objects.requireNonNull(organizerId, "organizerId must not be null");
+    public EventResult createEvent(CreateEventCommand command) {
         Objects.requireNonNull(command, "command must not be null");
+        Long organizerId = Objects.requireNonNull(command.organizerId(), "organizerId must not be null");
 
         Event event = Event.builder()
                 .organizerId(organizerId)
@@ -45,14 +47,14 @@ public class OrganizerEventCommandService {
                 saved.getId(),
                 saved.getOrganizerId(),
                 saved.getCategory());
-        return saved;
+        return EventResult.from(saved);
     }
 
     @Transactional
-    public Event updateEvent(Long organizerId, Long eventId, UpdateEventCommand command) {
-        Objects.requireNonNull(organizerId, "organizerId must not be null");
-        Objects.requireNonNull(eventId, "eventId must not be null");
+    public EventResult updateEvent(UpdateEventCommand command) {
         Objects.requireNonNull(command, "command must not be null");
+        Long organizerId = Objects.requireNonNull(command.organizerId(), "organizerId must not be null");
+        Long eventId = Objects.requireNonNull(command.eventId(), "eventId must not be null");
 
         if (!command.hasAnyField()) {
             throw new BusinessException(OrganizerErrorCode.INVALID_EVENT_INPUT, "수정할 항목을 하나 이상 입력해야 합니다.");
@@ -64,17 +66,17 @@ public class OrganizerEventCommandService {
                 .orElseThrow(() -> new BusinessException(OrganizerErrorCode.EVENT_NOT_FOUND));
         event.validateOwner(organizerId);
 
-        boolean hasOpenedOrClosedSchedule =
-                eventScheduleRepository.existsByEventIdAndStatusIn(eventId, NON_MODIFIABLE_STATUSES);
-        event.update(
-                organizerId,
-                command.title() != null ? command.title() : event.getTitle(),
-                command.description() != null ? command.description() : event.getDescription(),
-                command.venue() != null ? command.venue() : event.getVenue(),
-                command.category() != null ? command.category() : event.getCategory(),
-                hasOpenedOrClosedSchedule);
+        boolean hasNonModifiableSchedule =
+                eventScheduleRepository.existsNonModifiableSchedule(eventId, NON_MODIFIABLE_STATUSES, clock.instant());
+        EventUpdateSpec updateSpec = EventUpdateSpec.builder()
+                .title(command.title() != null ? command.title() : event.getTitle())
+                .description(command.description() != null ? command.description() : event.getDescription())
+                .venue(command.venue() != null ? command.venue() : event.getVenue())
+                .category(command.category() != null ? command.category() : event.getCategory())
+                .build();
+        event.update(organizerId, updateSpec, hasNonModifiableSchedule);
 
         log.info("행사를 수정했습니다. eventId={}, organizerId={}", event.getId(), organizerId);
-        return event;
+        return EventResult.from(event);
     }
 }

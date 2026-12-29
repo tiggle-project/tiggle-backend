@@ -1,5 +1,6 @@
 package com.tiggle.core.auth.presentation;
 
+import com.tiggle.core.auth.api.CurrentMemberId;
 import com.tiggle.core.auth.application.MemberService;
 import com.tiggle.core.auth.application.RefreshTokenCookieProvider;
 import com.tiggle.core.auth.domain.AuthenticatedMember;
@@ -24,8 +25,8 @@ public class MemberController implements MemberControllerDocs {
 
     @Override
     @GetMapping("/me")
-    public MemberMeResponse getMyInfo(@AuthenticationPrincipal AuthenticatedMember authenticatedMember) {
-        return MemberMeResponse.from(memberService.getMyInfo(authenticatedMember.memberId()));
+    public MemberMeResponse getMyInfo(@CurrentMemberId Long memberId) {
+        return MemberMeResponse.from(memberService.getMyInfo(memberId));
     }
 
     @Override

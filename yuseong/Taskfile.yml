@@ -93,3 +93,9 @@ tasks:
     cmds:
       - task: ensure-env
       - SPRING_PROFILES_ACTIVE=${SPRING_PROFILES_ACTIVE:-local} ./gradlew :ticketing-core:bootRun {{.CLI_ARGS}}
+
+  bench:seed:
+    desc: "측정용 데이터를 생성합니다 (예: task bench:seed -- --distribution HOT)"
+    cmds:
+      - task: ensure-env
+      - ./scripts/seed-bench-data.sh {{.CLI_ARGS}}

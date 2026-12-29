@@ -3,8 +3,10 @@ package com.tiggle.core.organizer.domain;
 import com.tiggle.core.common.error.BusinessException;
 import com.tiggle.core.common.error.CommonErrorCode;
 import java.time.Instant;
+import lombok.Builder;
 
 /** 공개 행사 목록 동적 검색의 필터 조건을 표현하는 값 객체입니다. */
+@Builder
 public record EventSearchCondition(EventCategory category, Instant from, Instant to, ScheduleStatus status) {
 
     public EventSearchCondition {

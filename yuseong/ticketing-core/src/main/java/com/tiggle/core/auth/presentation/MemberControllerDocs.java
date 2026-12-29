@@ -18,14 +18,14 @@ public interface MemberControllerDocs {
         @ApiResponse(responseCode = "401", description = "인증 실패 또는 유효하지 않은 토큰"),
         @ApiResponse(responseCode = "404", description = "활성 회원을 찾을 수 없음")
     })
-    MemberMeResponse getMyInfo(@Parameter(hidden = true) AuthenticatedMember authenticatedMember);
+    MemberMeResponse getMyInfo(@Parameter(hidden = true) Long memberId);
 
     @Operation(summary = "회원 탈퇴", description = "현재 인증된 회원을 논리 삭제하고 모든 Refresh 세션과 현재 Access Token을 무효화합니다.")
     @ApiResponses({
         @ApiResponse(responseCode = "204", description = "회원 탈퇴 성공 및 Refresh Token 쿠키 만료"),
         @ApiResponse(responseCode = "401", description = "인증 실패 또는 유효하지 않은 토큰"),
         @ApiResponse(responseCode = "404", description = "회원을 찾을 수 없음"),
-        @ApiResponse(responseCode = "409", description = "관리자 계정 탈퇴 불가 또는 이미 탈퇴한 회원")
+        @ApiResponse(responseCode = "409", description = "관리자 계정 탈퇴 불가, 이미 탈퇴한 회원 또는 진행 중인 예약 존재")
     })
     ResponseEntity<Void> withdrawMe(@Parameter(hidden = true) AuthenticatedMember authenticatedMember);
 }
