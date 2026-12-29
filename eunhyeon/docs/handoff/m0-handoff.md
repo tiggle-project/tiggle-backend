@@ -18,7 +18,7 @@
 - Issue: 없음(2026-12-17 `gh issue list` 결과 0건, 실제 확인)
 - 브랜치: `feat/eunhyeon-m0`, 작업 위치 `C:\tiggle`
 - 시작 HEAD: `69bebee`. 2026-12-29에 `origin/main`(`aeed186`) 위로 rebase해서 아래 해시는 rebase 뒤의 값입니다. `docs/progress.md` 충돌은 두 칸을 모두 살려 해결했습니다.
-- 기록 시점 HEAD: `26249b4`(AGENTS.md 추가). 이 문서를 고친 커밋은 이 값보다 하나 뒤입니다. 원격에 push하지 않음, PR 없음(로컬 판단)
+- 기록 시점 HEAD: `26249b4`(AGENTS.md 추가). 이 문서를 고친 커밋은 이 값보다 하나 뒤입니다. 2026-12-29 push, PR #8
 - 단위별 커밋: 단위 1 `2c2e64f`, 단위 2 `b4f95f7`, 단위 3 `b160187`, 단위 4 `962161b`, 핸드오프 정리 `4b183e4`, 단위 5 `07854cf`, 핸드오프 최신화 `ee157b9`, 단위 6 `e662ff4`, 단위 7 `1c45f93`, 단위 8 `2eed2d5`, 단위 9 `efa4ebb`, 단위 10 `8c8a7d9`, progress.md 갱신 `b203001`, AGENTS.md `26249b4`
 
 ## 2. 목표와 범위
@@ -279,14 +279,14 @@ eunhyeon/
   6. 끝난 뒤 8080 포트와 컨테이너, 볼륨이 남지 않음
   7. `DomainBoundaryArchTest` 통과, 해석 버전(`dependencyInsight`)이 Spring Boot BOM 값, 변경이 `eunhyeon/` 안에만 있고 `git diff --check` 통과
 
-### 단위 9. GitHub Actions 워크플로 — 커밋 `efa4ebb`, 실제 CI 확인 대기
+### 단위 9. GitHub Actions 워크플로 — done `efa4ebb`(반대 방향 경로 필터만 머지 뒤 확인)
 
 - 구현 결과: 스펙대로 구현했습니다. 바꾼 점은 없습니다.
 - 검증(2026-12-18)
   1. 통과: `actionlint` 1.7.12(Docker) 오류 0건. 다만 actionlint는 이번에 쓴 최신 메이저 액션의 입력 이름을 검사하지 못합니다(일부러 넣은 `java-versin` 오타를 놓침, 표현식 오타는 잡음). 그래서 입력 이름은 각 액션의 `action.yml`(v7, v6, v6, v7 태그)에서 직접 확인했습니다. `setup-gradle@v6`의 `validate-wrappers` 기본값이 `true`인 것도 같은 파일에서 확인했습니다.
   2. 통과: `git archive HEAD eunhyeon`을 `eclipse-temurin:21`(JDK 21.0.13) 컨테이너에서 `./gradlew build --no-daemon` 종료 코드 0, 테스트 8개 통과. `gradlew` 권한이 `-rwxrwxr-x`로 꺼내져 `chmod` 없이 실행됨
-  3. 대기: 실제 CI. push와 PR은 사용자 허락을 받은 뒤에 합니다.
-  4. 대기: 경로 필터. 내 PR에서 확인하고, 반대 방향은 `main` 머지 뒤 다른 팀원 PR에서 확인합니다.
+  3. 통과(2026-12-29, PR #8): `eunhyeon CI`가 `pull_request`로 실행되어 성공(1분 14초). `Set up Gradle`(래퍼 검사 포함)과 `Build` 단계 성공, `chmod` 없이 `gradlew` 실행됨
+  4. 일부 통과(2026-12-29): PR #8의 커밋에서 실행된 워크플로는 `eunhyeon CI` 하나뿐이고 다른 팀원 워크플로는 돌지 않음. 반대 방향은 `main` 머지 뒤 다른 팀원 PR에서 확인합니다(대기).
   5. 통과: 새 파일은 `.github/workflows/eunhyeon.yml` 하나, 줄바꿈 LF, `git diff --check` 통과
 
 - 목표 동작: `eunhyeon/`나 이 워크플로 파일을 바꾼 PR(대상 `main`)에서만 `./gradlew build`가 자동으로 돌고, 다른 폴더만 바꾼 PR에서는 돌지 않는다. `main`에 머지된 뒤에도 같은 조건으로 한 번 더 돈다.
@@ -356,7 +356,8 @@ eunhyeon/
 - 통과: 리눅스 컨테이너(`eclipse-temurin:21`) 빌드(단위 9 검증 2)
 - 통과: `.env`를 둔 상태에서 profile 없이 `docker compose up -d`로 셋 모두 healthy, 앱 헬스 UP(단위 10 검증 2)
 - 통과(2026-12-29, rebase 뒤 HEAD `26249b4`): `POSTGRES_PORT=1 REDIS_PORT=1 KAFKA_PORT=1 ./gradlew clean build --no-daemon` 종료 코드 0, 테스트 8개 failures=0, errors=0
-- 미실행: 실제 GitHub Actions 실행(push 뒤 확인)
+- 통과(2026-12-29): PR #8에서 실제 GitHub Actions `eunhyeon CI` 성공
+- 미실행: 다른 폴더만 바꾼 PR에서 이 워크플로가 돌지 않는지(`main` 머지 뒤 확인)
 
 ## 7. 남은 위험과 다음 작업
 
@@ -368,4 +369,4 @@ eunhyeon/
 
 ## 8. 바로 다음 채팅 작업 (pending)
 
-- M0 PR(push와 PR은 사용자 허락 뒤). PR 뒤 실제 CI 결과로 단위 9 검증 3·4를 채웁니다. 그다음 개인 작업 6(스파이크)
+- PR #8 리뷰 대응: CodeRabbit 지적 1건(`KafkaHealthIndicator`에서 클라이언트 생성 실패 시 예외가 그대로 나감)을 재현 테스트로 먼저 확인한 뒤 처리 여부를 정합니다. 그다음 개인 작업 6(스파이크)
