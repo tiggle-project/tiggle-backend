@@ -1,6 +1,6 @@
 # 유성 Tiggle 진행 현황
 
-> 최종 갱신: 2026-12-29. 공용 `docs/progress.md`의 다중 팀원 머지 충돌을 피하기 위해 `yuseong/` 폴더 안에서 개인 마일스톤 진행 상태를 관리하는 현황판입니다. 단계의 범위와 완료 조건은 [milestones/](milestones/README.md)를 기준으로 하며, 마일스톤 간 이월 과제는 [backlog.md](backlog.md)에서 별도로 추적합니다.
+> 최종 갱신: 2026-12-30. 공용 `docs/progress.md`의 다중 팀원 머지 충돌을 피하기 위해 `yuseong/` 폴더 안에서 개인 마일스톤 진행 상태를 관리하는 현황판입니다. 단계의 범위와 완료 조건은 [milestones/](milestones/README.md)를 기준으로 하며, 마일스톤 간 이월 과제는 [backlog.md](backlog.md)에서 별도로 추적합니다.
 
 ## 상태 범례
 
@@ -14,7 +14,7 @@
 - ✅ **M1-1 회원, 인증 및 권한**: [m1-1.md](work-units/m1-1.md) (U1부터 U12까지 구현, CodeRabbit 리뷰 반영 및 PR `#3` 머지 완료)
 - ✅ **M1-2 주최자 백오피스**: [m1-2.md](work-units/m1-2.md) (U1부터 U17까지 구현, 코드 리뷰 반영 및 PR `#6` 머지 완료)
 - ✅ **M1-3 좌석 조회와 예약**: [m1-3.md](work-units/m1-3.md) (U1부터 U12까지 구현, PR `#7` 코드 리뷰 반영 및 머지 완료)
-- 🟦 **M2 동시성 1차**: [m2.md](work-units/m2.md) (착수 문서 수립 완료, U1 착수 대기)
+- 🟦 **M2 동시성 1차**: [m2.md](work-units/m2.md) (U1 완료, U2 착수 대기)
 - ⬜ **M3-1 Redis Lua 선점과 TTL 만료**
 - ⬜ **M3-2 Outbox와 Kafka**
 - ⬜ **M3-3 결제(mock PG)**
