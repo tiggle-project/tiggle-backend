@@ -1,14 +1,11 @@
 package com.tiggle.core.reservation.application;
 
-import com.tiggle.core.auth.api.ActiveMemberLockPort;
 import com.tiggle.core.common.error.BusinessException;
-import com.tiggle.core.organizer.api.HeldSeatSnapshot;
 import com.tiggle.core.organizer.api.ScheduleSeatReservationPort;
 import com.tiggle.core.reservation.domain.Reservation;
 import com.tiggle.core.reservation.domain.ReservationErrorCode;
 import com.tiggle.core.reservation.domain.ReservationRepository;
 import com.tiggle.core.reservation.domain.ReservationSeat;
-import com.tiggle.core.reservation.domain.ReservationSeatSnapshot;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.HashSet;
@@ -26,47 +23,17 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class ReservationCommandService {
 
-    private final ActiveMemberLockPort activeMemberLockPort;
+    private final ReservationSeatHoldStrategy reservationSeatHoldStrategy;
     private final ScheduleSeatReservationPort scheduleSeatReservationPort;
     private final ReservationRepository reservationRepository;
     private final ReservationPolicy reservationPolicy;
     private final Clock clock;
 
-    @Transactional
+    /** 불필요한 락 획득과 트랜잭션 시작을 막기 위해 입력값을 먼저 검증한 뒤 동시성 전략에 위임합니다. */
     public ReservationDetail createReservation(CreateReservationCommand command) {
         Objects.requireNonNull(command, "command must not be null");
         validateCommand(command);
-
-        // 회원 탈퇴와의 동시 경합을 막기 위해 좌석 행을 선점하기 전에 회원 행 잠금과 활성 상태 검증을 먼저 수행합니다.
-        activeMemberLockPort.lockActiveMember(command.memberId());
-
-        Instant now = clock.instant();
-        Instant expiresAt = now.plus(reservationPolicy.holdDuration());
-        List<HeldSeatSnapshot> heldSeats =
-                scheduleSeatReservationPort.holdSeats(command.scheduleId(), command.seatIds(), now);
-
-        List<ReservationSeatSnapshot> seatSnapshots = heldSeats.stream()
-                .map(ReservationCommandService::toReservationSeatSnapshot)
-                .toList();
-
-        Reservation reservation = Reservation.builder()
-                .memberId(command.memberId())
-                .scheduleId(command.scheduleId())
-                .seatSnapshots(seatSnapshots)
-                .now(now)
-                .expiresAt(expiresAt)
-                .maxSeats(reservationPolicy.maxSeatsPerReservation())
-                .build();
-
-        Reservation saved = reservationRepository.save(reservation);
-        log.info(
-                "좌석 선점 및 예약을 생성했습니다. reservationId={}, memberId={}, scheduleId={}, seatCount={}, totalAmount={}",
-                saved.getId(),
-                saved.getMemberId(),
-                saved.getScheduleId(),
-                saved.getSeats().size(),
-                saved.getTotalAmount());
-        return ReservationDetail.from(saved);
+        return reservationSeatHoldStrategy.createReservation(command);
     }
 
     @Transactional
@@ -133,16 +100,5 @@ public class ReservationCommandService {
                 throw new BusinessException(ReservationErrorCode.INVALID_INPUT, "중복된 좌석은 함께 예약할 수 없습니다.");
             }
         }
-    }
-
-    private static ReservationSeatSnapshot toReservationSeatSnapshot(HeldSeatSnapshot snapshot) {
-        return ReservationSeatSnapshot.builder()
-                .seatId(snapshot.seatId())
-                .section(snapshot.section())
-                .rowLabel(snapshot.rowLabel())
-                .seatNumber(snapshot.seatNumber())
-                .seatGradeName(snapshot.seatGradeName())
-                .price(snapshot.price())
-                .build();
     }
 }

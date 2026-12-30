@@ -2,7 +2,9 @@ package com.tiggle.core.organizer.application;
 
 import com.tiggle.core.common.error.BusinessException;
 import com.tiggle.core.organizer.api.HeldSeatSnapshot;
+import com.tiggle.core.organizer.api.HoldSeatsCommand;
 import com.tiggle.core.organizer.api.ScheduleSeatReservationPort;
+import com.tiggle.core.organizer.api.SeatHoldLockMode;
 import com.tiggle.core.organizer.domain.EventSchedule;
 import com.tiggle.core.organizer.domain.EventScheduleRepository;
 import com.tiggle.core.organizer.domain.OrganizerErrorCode;
@@ -10,7 +12,6 @@ import com.tiggle.core.organizer.domain.Seat;
 import com.tiggle.core.organizer.domain.SeatGrade;
 import com.tiggle.core.organizer.domain.SeatGradeRepository;
 import com.tiggle.core.organizer.domain.SeatRepository;
-import java.time.Instant;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -33,19 +34,21 @@ public class ScheduleSeatReservationService implements ScheduleSeatReservationPo
 
     @Override
     @Transactional
-    public List<HeldSeatSnapshot> holdSeats(Long scheduleId, List<Long> seatIds, Instant now) {
-        validateScheduleId(scheduleId);
-        validateSeatIds(seatIds);
-        Objects.requireNonNull(now, "now must not be null");
+    public List<HeldSeatSnapshot> holdSeats(HoldSeatsCommand command) {
+        Objects.requireNonNull(command, "command must not be null");
+        validateScheduleId(command.scheduleId());
+        validateSeatIds(command.seatIds());
+        Objects.requireNonNull(command.requestedAt(), "requestedAt must not be null");
+        Objects.requireNonNull(command.lockMode(), "lockMode must not be null");
 
         EventSchedule schedule = eventScheduleRepository
-                .findById(scheduleId)
+                .findById(command.scheduleId())
                 .orElseThrow(() -> new BusinessException(OrganizerErrorCode.SCHEDULE_NOT_FOUND));
-        if (!schedule.isBookableAt(now)) {
+        if (!schedule.isBookableAt(command.requestedAt())) {
             throw new BusinessException(OrganizerErrorCode.SCHEDULE_NOT_BOOKABLE);
         }
 
-        List<Seat> seats = loadValidatedSeats(scheduleId, seatIds);
+        List<Seat> seats = loadSeatsForHold(command.scheduleId(), command.seatIds(), command.lockMode());
         for (Seat seat : seats) {
             seat.hold();
         }
@@ -88,6 +91,13 @@ public class ScheduleSeatReservationService implements ScheduleSeatReservationPo
                 throw new BusinessException(OrganizerErrorCode.INVALID_SEAT_SELECTION, "중복된 좌석은 함께 요청할 수 없습니다.");
             }
         }
+    }
+
+    private List<Seat> loadSeatsForHold(Long scheduleId, List<Long> seatIds, SeatHoldLockMode lockMode) {
+        return switch (lockMode) {
+            case NO_LOCK, DEFAULT -> loadValidatedSeats(scheduleId, seatIds);
+            case PESSIMISTIC_WRITE -> throw new UnsupportedOperationException("PESSIMISTIC_WRITE 잠금 모드는 아직 지원하지 않습니다.");
+        };
     }
 
     private List<Seat> loadValidatedSeats(Long scheduleId, List<Long> seatIds) {

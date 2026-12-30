@@ -12,6 +12,7 @@ import com.tiggle.core.auth.domain.MemberRepository;
 import com.tiggle.core.auth.domain.MemberStatus;
 import com.tiggle.core.auth.domain.SocialProvider;
 import com.tiggle.core.common.error.BusinessException;
+import com.tiggle.core.organizer.api.HoldSeatsCommand;
 import com.tiggle.core.organizer.api.ScheduleSeatReservationPort;
 import com.tiggle.core.organizer.domain.Event;
 import com.tiggle.core.organizer.domain.EventCategory;
@@ -123,7 +124,7 @@ class MemberWithdrawalReservationConcurrencyIntegrationTest {
                     return result;
                 })
                 .when(scheduleSeatReservationPort)
-                .holdSeats(any(), any(), any());
+                .holdSeats(any(HoldSeatsCommand.class));
 
         AtomicReference<Throwable> createError = new AtomicReference<>();
         AtomicReference<Throwable> withdrawError = new AtomicReference<>();

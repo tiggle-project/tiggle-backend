@@ -7,6 +7,8 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.tiggle.core.common.error.BusinessException;
 import com.tiggle.core.organizer.api.HeldSeatSnapshot;
+import com.tiggle.core.organizer.api.HoldSeatsCommand;
+import com.tiggle.core.organizer.api.SeatHoldLockMode;
 import com.tiggle.core.organizer.domain.EventSchedule;
 import com.tiggle.core.organizer.domain.EventScheduleRepository;
 import com.tiggle.core.organizer.domain.OrganizerErrorCode;
@@ -65,8 +67,8 @@ class ScheduleSeatReservationServiceTest {
                 .willReturn(List.of(seatA1, seatB2));
         given(seatGradeRepository.findAllById(Set.of(100L, 101L))).willReturn(List.of(vip, rGrade));
 
-        List<HeldSeatSnapshot> snapshots =
-                scheduleSeatReservationService.holdSeats(10L, List.of(1002L, 1001L), BASE_NOW);
+        List<HeldSeatSnapshot> snapshots = scheduleSeatReservationService.holdSeats(
+                holdCommand(10L, List.of(1002L, 1001L), BASE_NOW, SeatHoldLockMode.NO_LOCK));
 
         assertThat(seatA1.getStatus()).isEqualTo(SeatStatus.HELD);
         assertThat(seatB2.getStatus()).isEqualTo(SeatStatus.HELD);
@@ -91,11 +93,25 @@ class ScheduleSeatReservationServiceTest {
     }
 
     @Test
+    @DisplayName("아직 구현되지 않은 PESSIMISTIC_WRITE 잠금 모드를 요청하면 UnsupportedOperationException을 던진다")
+    void rejectsUnsupportedPessimisticWriteLockModeUntilPessimisticUnit() {
+        EventSchedule openSchedule = createSchedule(10L, BASE_NOW.minusSeconds(60), BASE_NOW.plusSeconds(3600));
+        given(eventScheduleRepository.findById(10L)).willReturn(Optional.of(openSchedule));
+
+        HoldSeatsCommand command = holdCommand(10L, List.of(1001L), BASE_NOW, SeatHoldLockMode.PESSIMISTIC_WRITE);
+
+        assertThatThrownBy(() -> scheduleSeatReservationService.holdSeats(command))
+                .isInstanceOf(UnsupportedOperationException.class);
+
+        verifyNoInteractions(seatRepository, seatGradeRepository);
+    }
+
+    @Test
     @DisplayName("존재하지 않는 회차의 좌석을 선점하려 하면 SCHEDULE_NOT_FOUND 예외를 던진다")
     void rejectsHoldWhenScheduleDoesNotExist() {
         given(eventScheduleRepository.findById(999L)).willReturn(Optional.empty());
 
-        assertThatThrownBy(() -> scheduleSeatReservationService.holdSeats(999L, List.of(1001L), BASE_NOW))
+        assertThatThrownBy(() -> scheduleSeatReservationService.holdSeats(holdCommand(999L, List.of(1001L), BASE_NOW)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.SCHEDULE_NOT_FOUND);
@@ -109,7 +125,7 @@ class ScheduleSeatReservationServiceTest {
         EventSchedule futureSchedule = createSchedule(10L, BASE_NOW.plusSeconds(60), BASE_NOW.plusSeconds(3600));
         given(eventScheduleRepository.findById(10L)).willReturn(Optional.of(futureSchedule));
 
-        assertThatThrownBy(() -> scheduleSeatReservationService.holdSeats(10L, List.of(1001L), BASE_NOW))
+        assertThatThrownBy(() -> scheduleSeatReservationService.holdSeats(holdCommand(10L, List.of(1001L), BASE_NOW)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.SCHEDULE_NOT_BOOKABLE);
@@ -124,7 +140,7 @@ class ScheduleSeatReservationServiceTest {
         closedSchedule.close();
         given(eventScheduleRepository.findById(10L)).willReturn(Optional.of(closedSchedule));
 
-        assertThatThrownBy(() -> scheduleSeatReservationService.holdSeats(10L, List.of(1001L), BASE_NOW))
+        assertThatThrownBy(() -> scheduleSeatReservationService.holdSeats(holdCommand(10L, List.of(1001L), BASE_NOW)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.SCHEDULE_NOT_BOOKABLE);
@@ -132,7 +148,7 @@ class ScheduleSeatReservationServiceTest {
         EventSchedule dueClosedSchedule = createSchedule(11L, BASE_NOW.minusSeconds(3600), BASE_NOW);
         given(eventScheduleRepository.findById(11L)).willReturn(Optional.of(dueClosedSchedule));
 
-        assertThatThrownBy(() -> scheduleSeatReservationService.holdSeats(11L, List.of(1001L), BASE_NOW))
+        assertThatThrownBy(() -> scheduleSeatReservationService.holdSeats(holdCommand(11L, List.of(1001L), BASE_NOW)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.SCHEDULE_NOT_BOOKABLE);
@@ -151,7 +167,8 @@ class ScheduleSeatReservationServiceTest {
                         10L, List.of(1001L, 9999L)))
                 .willReturn(List.of(seatA1));
 
-        assertThatThrownBy(() -> scheduleSeatReservationService.holdSeats(10L, List.of(1001L, 9999L), BASE_NOW))
+        assertThatThrownBy(() ->
+                        scheduleSeatReservationService.holdSeats(holdCommand(10L, List.of(1001L, 9999L), BASE_NOW)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_SEAT_SELECTION);
@@ -163,17 +180,19 @@ class ScheduleSeatReservationServiceTest {
     @Test
     @DisplayName("선점 요청 좌석 목록이 비어 있거나 null 또는 중복 좌석이 포함되면 INVALID_SEAT_SELECTION 예외를 던진다")
     void rejectsHoldWhenSeatIdsInputIsInvalid() {
-        assertThatThrownBy(() -> scheduleSeatReservationService.holdSeats(10L, List.of(), BASE_NOW))
+        assertThatThrownBy(() -> scheduleSeatReservationService.holdSeats(holdCommand(10L, List.of(), BASE_NOW)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_SEAT_SELECTION);
 
-        assertThatThrownBy(() -> scheduleSeatReservationService.holdSeats(10L, Arrays.asList(1001L, null), BASE_NOW))
+        assertThatThrownBy(() -> scheduleSeatReservationService.holdSeats(
+                        holdCommand(10L, Arrays.asList(1001L, null), BASE_NOW)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_SEAT_SELECTION);
 
-        assertThatThrownBy(() -> scheduleSeatReservationService.holdSeats(10L, List.of(1001L, 1001L), BASE_NOW))
+        assertThatThrownBy(() ->
+                        scheduleSeatReservationService.holdSeats(holdCommand(10L, List.of(1001L, 1001L), BASE_NOW)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_SEAT_SELECTION);
@@ -193,7 +212,8 @@ class ScheduleSeatReservationServiceTest {
                         10L, List.of(1001L, 1002L)))
                 .willReturn(List.of(availableSeat, heldSeat));
 
-        assertThatThrownBy(() -> scheduleSeatReservationService.holdSeats(10L, List.of(1001L, 1002L), BASE_NOW))
+        assertThatThrownBy(() ->
+                        scheduleSeatReservationService.holdSeats(holdCommand(10L, List.of(1001L, 1002L), BASE_NOW)))
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.SEAT_NOT_AVAILABLE);
@@ -244,6 +264,20 @@ class ScheduleSeatReservationServiceTest {
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
                 .isEqualTo(OrganizerErrorCode.INVALID_SEAT_STATUS_TRANSITION);
+    }
+
+    private static HoldSeatsCommand holdCommand(Long scheduleId, List<Long> seatIds, Instant requestedAt) {
+        return holdCommand(scheduleId, seatIds, requestedAt, SeatHoldLockMode.DEFAULT);
+    }
+
+    private static HoldSeatsCommand holdCommand(
+            Long scheduleId, List<Long> seatIds, Instant requestedAt, SeatHoldLockMode lockMode) {
+        return HoldSeatsCommand.builder()
+                .scheduleId(scheduleId)
+                .seatIds(seatIds)
+                .requestedAt(requestedAt)
+                .lockMode(lockMode)
+                .build();
     }
 
     private EventSchedule createSchedule(Long id, Instant salesOpenAt, Instant salesCloseAt) {

@@ -1,0 +1,64 @@
+package com.tiggle.core.reservation.infrastructure;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+
+import com.tiggle.core.organizer.api.SeatHoldLockMode;
+import com.tiggle.core.reservation.application.CreateReservationCommand;
+import com.tiggle.core.reservation.application.ReservationCreationTxExecutor;
+import com.tiggle.core.reservation.application.ReservationSeatHoldStrategy;
+import java.util.List;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.boot.context.properties.ConfigurationPropertiesBindException;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
+
+class ConcurrencyStrategyConfigTest {
+
+    private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
+            .withUserConfiguration(ConcurrencyConfig.class, NoneSeatHoldStrategy.class)
+            .withBean(ReservationCreationTxExecutor.class, () -> mock(ReservationCreationTxExecutor.class));
+
+    @Test
+    @DisplayName("tiggle.concurrency.strategy가 NONE이면 단일 NoneSeatHoldStrategy 빈만 등록되고 NO_LOCK 모드로 실행한다")
+    void registersSingleNoneStrategyBeanWhenStrategyIsNone() {
+        contextRunner.withPropertyValues("tiggle.concurrency.strategy=NONE").run(context -> {
+            assertThat(context).hasNotFailed();
+            assertThat(context.getBean(ConcurrencyProperties.class).strategy()).isEqualTo(ConcurrencyStrategy.NONE);
+            assertThat(context.getBeansOfType(ReservationSeatHoldStrategy.class))
+                    .hasSize(1);
+            ReservationSeatHoldStrategy strategy = context.getBean(ReservationSeatHoldStrategy.class);
+            assertThat(strategy).isInstanceOf(NoneSeatHoldStrategy.class);
+
+            CreateReservationCommand command = CreateReservationCommand.builder()
+                    .memberId(1L)
+                    .scheduleId(10L)
+                    .seatIds(List.of(1001L))
+                    .build();
+            strategy.createReservation(command);
+
+            verify(context.getBean(ReservationCreationTxExecutor.class)).execute(command, SeatHoldLockMode.NO_LOCK);
+        });
+    }
+
+    @Test
+    @DisplayName("허용되지 않은 동시성 전략 값을 설정하면 애플리케이션 컨텍스트 기동 시 프로퍼티 바인딩 실패로 즉시 차단된다")
+    void failsContextStartupWhenConcurrencyStrategyIsInvalid() {
+        contextRunner.withPropertyValues("tiggle.concurrency.strategy=INVALID").run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure())
+                    .hasRootCauseInstanceOf(IllegalArgumentException.class)
+                    .isInstanceOf(ConfigurationPropertiesBindException.class);
+        });
+    }
+
+    @Test
+    @DisplayName("동시성 전략 값이 비어 있으면 프로퍼티 검증 실패로 애플리케이션 컨텍스트 기동이 차단된다")
+    void failsContextStartupWhenConcurrencyStrategyIsMissing() {
+        contextRunner.run(context -> {
+            assertThat(context).hasFailed();
+            assertThat(context.getStartupFailure()).isInstanceOf(ConfigurationPropertiesBindException.class);
+        });
+    }
+}
