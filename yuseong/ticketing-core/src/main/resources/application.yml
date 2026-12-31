@@ -3,6 +3,8 @@ spring:
     name: ticketing-core
   datasource:
     driver-class-name: org.postgresql.Driver
+    hikari:
+      transaction-isolation: TRANSACTION_READ_COMMITTED
   jpa:
     hibernate:
       ddl-auto: validate
