@@ -351,9 +351,9 @@ public class BenchDataSeeder {
     private void insertSeats(long scheduleId, List<SeatSeedRow> seats, int batchSize, Timestamp nowTimestamp) {
         String sql = """
                 INSERT INTO seats (
-                    schedule_id, seat_grade_id, section, row_label, seat_number, status, created_at, updated_at
+                    schedule_id, seat_grade_id, section, row_label, seat_number, status, version, created_at, updated_at
                 )
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
                 """;
         for (int start = 0; start < seats.size(); start += batchSize) {
             List<SeatSeedRow> chunk = seats.subList(start, Math.min(start + batchSize, seats.size()));

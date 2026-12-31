@@ -11,6 +11,35 @@ import org.springframework.test.util.ReflectionTestUtils;
 class SeatTest {
 
     @Test
+    @DisplayName("AVAILABLE 상태의 좌석을 선점 가능 여부만 검증하면 상태를 바꾸지 않고 통과한다")
+    void validatesAvailableSeatWithoutMutatingStatus() {
+        Seat seat = createSeat();
+
+        seat.validateAvailableForHold();
+
+        assertThat(seat.getStatus()).isEqualTo(SeatStatus.AVAILABLE);
+    }
+
+    @Test
+    @DisplayName("이미 HELD이거나 SOLD인 좌석을 선점 가능 여부로 검증하면 SEAT_NOT_AVAILABLE 예외를 던진다")
+    void rejectsValidationWhenSeatIsNotAvailable() {
+        Seat heldSeat = createSeat();
+        ReflectionTestUtils.setField(heldSeat, "status", SeatStatus.HELD);
+
+        Seat soldSeat = createSeat();
+        ReflectionTestUtils.setField(soldSeat, "status", SeatStatus.SOLD);
+
+        assertThatThrownBy(heldSeat::validateAvailableForHold)
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(OrganizerErrorCode.SEAT_NOT_AVAILABLE);
+        assertThatThrownBy(soldSeat::validateAvailableForHold)
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(OrganizerErrorCode.SEAT_NOT_AVAILABLE);
+    }
+
+    @Test
     @DisplayName("AVAILABLE 상태의 좌석을 선점하면 HELD 상태로 전환된다")
     void holdsAvailableSeat() {
         Seat seat = createSeat();

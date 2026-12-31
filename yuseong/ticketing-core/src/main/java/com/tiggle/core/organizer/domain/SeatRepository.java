@@ -1,6 +1,7 @@
 package com.tiggle.core.organizer.domain;
 
 import jakarta.persistence.LockModeType;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
@@ -25,6 +26,21 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
     @Query("SELECT s FROM Seat s WHERE s.scheduleId = :scheduleId AND s.id IN :ids ORDER BY s.id ASC")
     List<Seat> findByScheduleIdAndIdInOrderByIdAscForUpdate(
             @Param("scheduleId") Long scheduleId, @Param("ids") Collection<Long> ids);
+
+    /**
+     * 제어 없음(NONE) 전략이 @Version 도입 이후에도 더티 체킹 충돌 없이 기준선 초과 판매를 재현할 수 있도록
+     * 버전 검사를 생략한 JPQL 일괄 업데이트로 좌석을 HELD 상태로 전환합니다.
+     */
+    @Modifying(flushAutomatically = false, clearAutomatically = false)
+    @Query("""
+            UPDATE Seat s
+            SET s.status = com.tiggle.core.organizer.domain.SeatStatus.HELD, s.updatedAt = :updatedAt
+            WHERE s.scheduleId = :scheduleId AND s.id IN :ids
+            """)
+    int markSeatsHeldWithoutVersionCheck(
+            @Param("scheduleId") Long scheduleId,
+            @Param("ids") Collection<Long> ids,
+            @Param("updatedAt") Instant updatedAt);
 
     /** 좌석 배치 일괄 교체 시 외래 키 제약을 지키기 위해 등급 삭제보다 먼저 기존 좌석을 일괄 삭제합니다. */
     @Modifying(flushAutomatically = true, clearAutomatically = false)

@@ -54,9 +54,7 @@ public class ScheduleSeatReservationService implements ScheduleSeatReservationPo
         }
 
         List<Seat> seats = loadSeatsForHold(command.scheduleId(), command.seatIds(), command.lockMode());
-        for (Seat seat : seats) {
-            seat.hold();
-        }
+        applyHold(seats, command);
 
         Set<Long> gradeIds = seats.stream().map(Seat::getSeatGradeId).collect(Collectors.toSet());
         Map<Long, SeatGrade> gradeById = seatGradeRepository.findAllById(gradeIds).stream()
@@ -98,6 +96,27 @@ public class ScheduleSeatReservationService implements ScheduleSeatReservationPo
             if (!seen.add(seatId)) {
                 throw new BusinessException(OrganizerErrorCode.INVALID_SEAT_SELECTION, "중복된 좌석은 함께 요청할 수 없습니다.");
             }
+        }
+    }
+
+    private void applyHold(List<Seat> seats, HoldSeatsCommand command) {
+        if (command.lockMode() == SeatHoldLockMode.NO_LOCK) {
+            // @Version 도입 이후에도 제어 없음(NONE) 전략의 더티 체킹 충돌을 피하기 위해 엔티티의 필드를 바꾸지 않고 비버전 JPQL로 갱신합니다.
+            for (Seat seat : seats) {
+                seat.validateAvailableForHold();
+            }
+            int updatedCount = seatRepository.markSeatsHeldWithoutVersionCheck(
+                    command.scheduleId(), command.seatIds(), command.requestedAt());
+            if (updatedCount != command.seatIds().size()) {
+                throw new IllegalStateException("비버전 좌석 선점 업데이트의 대상 행 수가 일치하지 않습니다. expected="
+                        + command.seatIds().size()
+                        + ", actual="
+                        + updatedCount);
+            }
+            return;
+        }
+        for (Seat seat : seats) {
+            seat.hold();
         }
     }
 

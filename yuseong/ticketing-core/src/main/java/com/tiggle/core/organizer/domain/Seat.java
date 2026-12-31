@@ -10,6 +10,7 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import java.util.Objects;
 import lombok.AccessLevel;
 import lombok.Builder;
@@ -49,6 +50,10 @@ public class Seat extends BaseTimeEntity {
     @Column(name = "status", nullable = false, length = 20)
     private SeatStatus status;
 
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
+
     @Builder
     private Seat(Long scheduleId, Long seatGradeId, String section, String rowLabel, String seatNumber) {
         this.scheduleId = Objects.requireNonNull(scheduleId, "scheduleId must not be null");
@@ -59,11 +64,16 @@ public class Seat extends BaseTimeEntity {
         this.status = SeatStatus.AVAILABLE;
     }
 
-    /** 선점 가능한 좌석만 점유하도록 AVAILABLE 상태인지 확인하고 HELD로 전환합니다. */
-    public void hold() {
+    /** 비버전 업데이트 경로에서도 엔티티의 필드를 수정하지 않고 선점 가능 여부만 검증하기 위해 AVAILABLE 상태를 확인합니다. */
+    public void validateAvailableForHold() {
         if (this.status != SeatStatus.AVAILABLE) {
             throw new BusinessException(OrganizerErrorCode.SEAT_NOT_AVAILABLE);
         }
+    }
+
+    /** 선점 가능한 좌석만 점유하도록 AVAILABLE 상태인지 확인하고 HELD로 전환합니다. */
+    public void hold() {
+        validateAvailableForHold();
         this.status = SeatStatus.HELD;
     }
 

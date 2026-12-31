@@ -2,7 +2,10 @@ package com.tiggle.core.organizer.application;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import com.tiggle.core.common.error.BusinessException;
@@ -68,10 +71,11 @@ class ScheduleSeatReservationServiceTest {
         given(seatGradeRepository.findAllById(Set.of(100L, 101L))).willReturn(List.of(vip, rGrade));
 
         List<HeldSeatSnapshot> snapshots = scheduleSeatReservationService.holdSeats(
-                holdCommand(10L, List.of(1002L, 1001L), BASE_NOW, SeatHoldLockMode.NO_LOCK));
+                holdCommand(10L, List.of(1002L, 1001L), BASE_NOW, SeatHoldLockMode.DEFAULT));
 
         assertThat(seatA1.getStatus()).isEqualTo(SeatStatus.HELD);
         assertThat(seatB2.getStatus()).isEqualTo(SeatStatus.HELD);
+        verify(seatRepository, never()).markSeatsHeldWithoutVersionCheck(any(), any(), any());
         assertThat(snapshots)
                 .containsExactly(
                         HeldSeatSnapshot.builder()
@@ -90,6 +94,80 @@ class ScheduleSeatReservationServiceTest {
                                 .seatGradeName("R")
                                 .price(110000)
                                 .build());
+    }
+
+    @Test
+    @DisplayName("NO_LOCK 모드에서는 엔티티 상태를 수정하지 않고 비버전 JPQL 업데이트를 호출해 좌표 순 스냅샷을 반환한다")
+    void holdsSeatsWithNoLockUsingNonVersionBulkUpdateWithoutMutatingEntities() {
+        EventSchedule openSchedule = createSchedule(10L, BASE_NOW.minusSeconds(60), BASE_NOW.plusSeconds(3600));
+        Seat seatA1 = createSeat(1001L, 10L, 100L, "A", "1", "1", SeatStatus.AVAILABLE);
+        Seat seatB2 = createSeat(1002L, 10L, 101L, "B", "2", "1", SeatStatus.AVAILABLE);
+        SeatGrade vip = createSeatGrade(100L, 10L, "VIP", 150000);
+        SeatGrade rGrade = createSeatGrade(101L, 10L, "R", 110000);
+
+        given(eventScheduleRepository.findById(10L)).willReturn(Optional.of(openSchedule));
+        given(seatRepository.findByScheduleIdAndIdInOrderBySectionAscRowLabelAscSeatNumberAsc(
+                        10L, List.of(1002L, 1001L)))
+                .willReturn(List.of(seatA1, seatB2));
+        given(seatRepository.markSeatsHeldWithoutVersionCheck(10L, List.of(1002L, 1001L), BASE_NOW))
+                .willReturn(2);
+        given(seatGradeRepository.findAllById(Set.of(100L, 101L))).willReturn(List.of(vip, rGrade));
+
+        List<HeldSeatSnapshot> snapshots = scheduleSeatReservationService.holdSeats(
+                holdCommand(10L, List.of(1002L, 1001L), BASE_NOW, SeatHoldLockMode.NO_LOCK));
+
+        assertThat(seatA1.getStatus()).isEqualTo(SeatStatus.AVAILABLE);
+        assertThat(seatB2.getStatus()).isEqualTo(SeatStatus.AVAILABLE);
+        verify(seatRepository).markSeatsHeldWithoutVersionCheck(10L, List.of(1002L, 1001L), BASE_NOW);
+        assertThat(snapshots)
+                .extracting(HeldSeatSnapshot::seatId, HeldSeatSnapshot::section, HeldSeatSnapshot::rowLabel)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(1001L, "A", "1"),
+                        org.assertj.core.groups.Tuple.tuple(1002L, "B", "2"));
+    }
+
+    @Test
+    @DisplayName("NO_LOCK 모드에서 선점 불가 좌석이 포함되면 비버전 JPQL 업데이트를 실행하지 않고 SEAT_NOT_AVAILABLE 예외를 던진다")
+    void rejectsNoLockHoldBeforeBulkUpdateWhenAnySeatIsNotAvailable() {
+        EventSchedule openSchedule = createSchedule(10L, BASE_NOW.minusSeconds(60), BASE_NOW.plusSeconds(3600));
+        Seat availableSeat = createSeat(1001L, 10L, 100L, "A", "1", "1", SeatStatus.AVAILABLE);
+        Seat heldSeat = createSeat(1002L, 10L, 100L, "A", "1", "2", SeatStatus.HELD);
+
+        given(eventScheduleRepository.findById(10L)).willReturn(Optional.of(openSchedule));
+        given(seatRepository.findByScheduleIdAndIdInOrderBySectionAscRowLabelAscSeatNumberAsc(
+                        10L, List.of(1001L, 1002L)))
+                .willReturn(List.of(availableSeat, heldSeat));
+
+        assertThatThrownBy(() -> scheduleSeatReservationService.holdSeats(
+                        holdCommand(10L, List.of(1001L, 1002L), BASE_NOW, SeatHoldLockMode.NO_LOCK)))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode")
+                .isEqualTo(OrganizerErrorCode.SEAT_NOT_AVAILABLE);
+
+        verify(seatRepository, never()).markSeatsHeldWithoutVersionCheck(any(), any(), any());
+        verifyNoInteractions(seatGradeRepository);
+    }
+
+    @Test
+    @DisplayName("NO_LOCK 모드의 비버전 JPQL 업데이트가 요청 좌석 수와 다른 행 수를 갱신하면 IllegalStateException을 던진다")
+    void throwsWhenNoLockBulkUpdateCountDoesNotMatchRequestedSeats() {
+        EventSchedule openSchedule = createSchedule(10L, BASE_NOW.minusSeconds(60), BASE_NOW.plusSeconds(3600));
+        Seat seatA1 = createSeat(1001L, 10L, 100L, "A", "1", "1", SeatStatus.AVAILABLE);
+        Seat seatB2 = createSeat(1002L, 10L, 101L, "B", "2", "1", SeatStatus.AVAILABLE);
+
+        given(eventScheduleRepository.findById(10L)).willReturn(Optional.of(openSchedule));
+        given(seatRepository.findByScheduleIdAndIdInOrderBySectionAscRowLabelAscSeatNumberAsc(
+                        10L, List.of(1001L, 1002L)))
+                .willReturn(List.of(seatA1, seatB2));
+        given(seatRepository.markSeatsHeldWithoutVersionCheck(10L, List.of(1001L, 1002L), BASE_NOW))
+                .willReturn(1);
+
+        assertThatThrownBy(() -> scheduleSeatReservationService.holdSeats(
+                        holdCommand(10L, List.of(1001L, 1002L), BASE_NOW, SeatHoldLockMode.NO_LOCK)))
+                .isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("expected=2, actual=1");
+
+        verifyNoInteractions(seatGradeRepository);
     }
 
     @Test

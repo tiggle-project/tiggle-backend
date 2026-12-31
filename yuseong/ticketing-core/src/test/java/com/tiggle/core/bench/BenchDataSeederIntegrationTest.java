@@ -320,9 +320,9 @@ class BenchDataSeederIntegrationTest {
                 """, Long.class, scheduleId, now, now);
         Long seatId = jdbcTemplate.queryForObject("""
                 INSERT INTO seats (
-                    schedule_id, seat_grade_id, section, row_label, seat_number, status, created_at, updated_at
+                    schedule_id, seat_grade_id, section, row_label, seat_number, status, version, created_at, updated_at
                 )
-                VALUES (?, ?, 'A', 'R01', 'S001', 'HELD', ?, ?)
+                VALUES (?, ?, 'A', 'R01', 'S001', 'HELD', 0, ?, ?)
                 RETURNING id
                 """, Long.class, scheduleId, gradeId, now, now);
         Long reservationId = jdbcTemplate.queryForObject(
@@ -388,9 +388,9 @@ class BenchDataSeederIntegrationTest {
                 """, Long.class, now, now);
         Long seatId = jdbcTemplate.queryForObject("""
                 INSERT INTO seats (
-                    schedule_id, seat_grade_id, section, row_label, seat_number, status, created_at, updated_at
+                    schedule_id, seat_grade_id, section, row_label, seat_number, status, version, created_at, updated_at
                 )
-                VALUES (?, ?, 'A', 'R01', 'S002', 'HELD', ?, ?)
+                VALUES (?, ?, 'A', 'R01', 'S002', 'HELD', 0, ?, ?)
                 RETURNING id
                 """, Long.class, nonBench.scheduleId(), nonBench.gradeId(), now, now);
         Long reservationId = jdbcTemplate.queryForObject(
