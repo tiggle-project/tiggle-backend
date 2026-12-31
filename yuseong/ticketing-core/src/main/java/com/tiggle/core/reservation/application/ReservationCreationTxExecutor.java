@@ -9,11 +9,13 @@ import com.tiggle.core.reservation.domain.Reservation;
 import com.tiggle.core.reservation.domain.ReservationRepository;
 import com.tiggle.core.reservation.domain.ReservationSeatSnapshot;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,15 +33,38 @@ public class ReservationCreationTxExecutor {
     private final ReservationRepository reservationRepository;
     private final ReservationPolicy reservationPolicy;
     private final Clock clock;
+    private final JdbcTemplate jdbcTemplate;
 
     /** 단일 트랜잭션의 원자성을 보장하기 위해 회원 행을 잠근 뒤 좌석을 선점하고 예약을 저장합니다. */
     @Transactional
     public ReservationDetail execute(CreateReservationCommand command, SeatHoldLockMode lockMode) {
+        return executeInternal(command, lockMode, null);
+    }
+
+    /** 비관적 락의 대기 시간 상한을 트랜잭션 로컬로 적용한 뒤 회원 잠금, 좌석 선점, 예약 저장을 수행합니다. */
+    @Transactional
+    public ReservationDetail execute(
+            CreateReservationCommand command, SeatHoldLockMode lockMode, Duration lockTimeout) {
+        Objects.requireNonNull(lockTimeout, "lockTimeout must not be null");
+        if (lockTimeout.toMillis() < 1L) {
+            throw new IllegalArgumentException("lockTimeout must be at least 1ms");
+        }
+        return executeInternal(command, lockMode, lockTimeout);
+    }
+
+    private ReservationDetail executeInternal(
+            CreateReservationCommand command, SeatHoldLockMode lockMode, Duration lockTimeout) {
         Objects.requireNonNull(command, "command must not be null");
         Objects.requireNonNull(lockMode, "lockMode must not be null");
 
         // 회원 탈퇴와의 동시 경합을 막기 위해 좌석 행을 선점하기 전에 회원 행 잠금과 활성 상태 검증을 먼저 수행합니다.
         activeMemberLockPort.lockActiveMember(command.memberId());
+
+        if (lockTimeout != null) {
+            // PostgreSQL은 Hibernate의 양수 lock.timeout 힌트를 무시하므로 트랜잭션 종료 시 자동 복원되는 로컬 설정으로 대기 상한을 적용합니다.
+            jdbcTemplate.queryForObject(
+                    "SELECT set_config('lock_timeout', ?, true)", String.class, lockTimeout.toMillis() + "ms");
+        }
 
         Instant now = clock.instant();
         Instant expiresAt = now.plus(reservationPolicy.holdDuration());

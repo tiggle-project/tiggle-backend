@@ -12,6 +12,7 @@ import com.tiggle.core.organizer.domain.Seat;
 import com.tiggle.core.organizer.domain.SeatGrade;
 import com.tiggle.core.organizer.domain.SeatGradeRepository;
 import com.tiggle.core.organizer.domain.SeatRepository;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -27,6 +28,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 @RequiredArgsConstructor
 public class ScheduleSeatReservationService implements ScheduleSeatReservationPort {
+
+    private static final Comparator<Seat> SEAT_COORDINATE_ORDER = Comparator.comparing(Seat::getSection)
+            .thenComparing(Seat::getRowLabel)
+            .thenComparing(Seat::getSeatNumber);
 
     private final EventScheduleRepository eventScheduleRepository;
     private final SeatRepository seatRepository;
@@ -57,7 +62,10 @@ public class ScheduleSeatReservationService implements ScheduleSeatReservationPo
         Map<Long, SeatGrade> gradeById = seatGradeRepository.findAllById(gradeIds).stream()
                 .collect(Collectors.toMap(SeatGrade::getId, Function.identity()));
 
-        return seats.stream().map(seat -> toHeldSeatSnapshot(seat, gradeById)).toList();
+        return seats.stream()
+                .sorted(SEAT_COORDINATE_ORDER)
+                .map(seat -> toHeldSeatSnapshot(seat, gradeById))
+                .toList();
     }
 
     @Override
@@ -96,13 +104,23 @@ public class ScheduleSeatReservationService implements ScheduleSeatReservationPo
     private List<Seat> loadSeatsForHold(Long scheduleId, List<Long> seatIds, SeatHoldLockMode lockMode) {
         return switch (lockMode) {
             case NO_LOCK, DEFAULT -> loadValidatedSeats(scheduleId, seatIds);
-            case PESSIMISTIC_WRITE -> throw new UnsupportedOperationException("PESSIMISTIC_WRITE 잠금 모드는 아직 지원하지 않습니다.");
+            case PESSIMISTIC_WRITE -> loadValidatedSeatsForUpdate(scheduleId, seatIds);
         };
     }
 
     private List<Seat> loadValidatedSeats(Long scheduleId, List<Long> seatIds) {
         List<Seat> seats =
                 seatRepository.findByScheduleIdAndIdInOrderBySectionAscRowLabelAscSeatNumberAsc(scheduleId, seatIds);
+        if (seats.size() != seatIds.size()) {
+            throw new BusinessException(
+                    OrganizerErrorCode.INVALID_SEAT_SELECTION, "해당 회차에 속하지 않거나 존재하지 않는 좌석이 포함되어 있습니다.");
+        }
+        return seats;
+    }
+
+    private List<Seat> loadValidatedSeatsForUpdate(Long scheduleId, List<Long> seatIds) {
+        // 다중 좌석 비관적 락의 교착 상태를 막기 위해 불변 식별자 오름차순으로 행 잠금을 획득합니다.
+        List<Seat> seats = seatRepository.findByScheduleIdAndIdInOrderByIdAscForUpdate(scheduleId, seatIds);
         if (seats.size() != seatIds.size()) {
             throw new BusinessException(
                     OrganizerErrorCode.INVALID_SEAT_SELECTION, "해당 회차에 속하지 않거나 존재하지 않는 좌석이 포함되어 있습니다.");

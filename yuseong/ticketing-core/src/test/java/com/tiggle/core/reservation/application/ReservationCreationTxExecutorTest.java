@@ -31,6 +31,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.ReflectionTestUtils;
 
 @ExtendWith(MockitoExtension.class)
@@ -46,6 +47,9 @@ class ReservationCreationTxExecutorTest {
 
     @Mock
     private ReservationRepository reservationRepository;
+
+    @Mock
+    private JdbcTemplate jdbcTemplate;
 
     private ReservationCreationTxExecutor reservationCreationTxExecutor;
 
@@ -67,7 +71,8 @@ class ReservationCreationTxExecutorTest {
                 scheduleSeatReservationPort,
                 reservationRepository,
                 policy,
-                Clock.fixed(FIXED_NOW, ZoneOffset.UTC));
+                Clock.fixed(FIXED_NOW, ZoneOffset.UTC),
+                jdbcTemplate);
     }
 
     @Test
@@ -171,5 +176,65 @@ class ReservationCreationTxExecutorTest {
                 .isEqualTo(OrganizerErrorCode.SEAT_NOT_AVAILABLE);
 
         verifyNoInteractions(reservationRepository);
+    }
+
+    @Test
+    @DisplayName("락 대기 시간을 지정하면 회원 행을 잠근 직후 트랜잭션 로컬 lock_timeout을 설정하고 좌석을 선점한다")
+    void appliesTransactionLocalLockTimeoutAfterMemberLockAndBeforeHoldingSeats() {
+        CreateReservationCommand command = CreateReservationCommand.builder()
+                .memberId(1L)
+                .scheduleId(10L)
+                .seatIds(List.of(1001L))
+                .build();
+        HoldSeatsCommand expectedHoldCommand = HoldSeatsCommand.builder()
+                .scheduleId(10L)
+                .seatIds(List.of(1001L))
+                .requestedAt(FIXED_NOW)
+                .lockMode(SeatHoldLockMode.PESSIMISTIC_WRITE)
+                .build();
+        List<HeldSeatSnapshot> heldSeats = List.of(HeldSeatSnapshot.builder()
+                .seatId(1001L)
+                .section("A")
+                .rowLabel("1")
+                .seatNumber("1")
+                .seatGradeName("VIP")
+                .price(150000)
+                .build());
+
+        given(scheduleSeatReservationPort.holdSeats(expectedHoldCommand)).willReturn(heldSeats);
+        given(reservationRepository.save(any(Reservation.class))).willAnswer(invocation -> {
+            Reservation reservation = invocation.getArgument(0);
+            ReflectionTestUtils.setField(reservation, "id", 101L);
+            ReflectionTestUtils.setField(reservation, "createdAt", FIXED_NOW);
+            return reservation;
+        });
+
+        ReservationDetail detail = reservationCreationTxExecutor.execute(
+                command, SeatHoldLockMode.PESSIMISTIC_WRITE, Duration.ofSeconds(3));
+
+        InOrder inOrder =
+                inOrder(activeMemberLockPort, jdbcTemplate, scheduleSeatReservationPort, reservationRepository);
+        inOrder.verify(activeMemberLockPort).lockActiveMember(1L);
+        inOrder.verify(jdbcTemplate)
+                .queryForObject("SELECT set_config('lock_timeout', ?, true)", String.class, "3000ms");
+        inOrder.verify(scheduleSeatReservationPort).holdSeats(expectedHoldCommand);
+        inOrder.verify(reservationRepository).save(any(Reservation.class));
+        assertThat(detail.id()).isEqualTo(101L);
+    }
+
+    @Test
+    @DisplayName("1ms 미만의 락 대기 시간을 전달하면 즉시 IllegalArgumentException을 던진다")
+    void rejectsLockTimeoutLessThanOneMillisecond() {
+        CreateReservationCommand command = CreateReservationCommand.builder()
+                .memberId(1L)
+                .scheduleId(10L)
+                .seatIds(List.of(1001L))
+                .build();
+
+        assertThatThrownBy(() -> reservationCreationTxExecutor.execute(
+                        command, SeatHoldLockMode.PESSIMISTIC_WRITE, Duration.ZERO))
+                .isInstanceOf(IllegalArgumentException.class);
+
+        verifyNoInteractions(activeMemberLockPort, jdbcTemplate, scheduleSeatReservationPort, reservationRepository);
     }
 }

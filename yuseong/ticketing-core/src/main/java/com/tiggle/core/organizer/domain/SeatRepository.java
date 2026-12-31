@@ -1,8 +1,10 @@
 package com.tiggle.core.organizer.domain;
 
+import jakarta.persistence.LockModeType;
 import java.util.Collection;
 import java.util.List;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -17,6 +19,12 @@ public interface SeatRepository extends JpaRepository<Seat, Long> {
 
     /** 좌석 선점과 해제 시 회차 소속 여부와 좌표 사전순 정렬을 한 번의 쿼리로 보장하기 위해 회차와 좌석 식별자 목록으로 조회합니다. */
     List<Seat> findByScheduleIdAndIdInOrderBySectionAscRowLabelAscSeatNumberAsc(Long scheduleId, Collection<Long> ids);
+
+    /** 다중 좌석 비관적 락의 교착 상태를 막기 위해 회차 소속 좌석을 식별자 오름차순으로 정렬해 쓰기 잠금으로 조회합니다. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT s FROM Seat s WHERE s.scheduleId = :scheduleId AND s.id IN :ids ORDER BY s.id ASC")
+    List<Seat> findByScheduleIdAndIdInOrderByIdAscForUpdate(
+            @Param("scheduleId") Long scheduleId, @Param("ids") Collection<Long> ids);
 
     /** 좌석 배치 일괄 교체 시 외래 키 제약을 지키기 위해 등급 삭제보다 먼저 기존 좌석을 일괄 삭제합니다. */
     @Modifying(flushAutomatically = true, clearAutomatically = false)

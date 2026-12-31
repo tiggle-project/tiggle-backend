@@ -93,17 +93,30 @@ class ScheduleSeatReservationServiceTest {
     }
 
     @Test
-    @DisplayName("아직 구현되지 않은 PESSIMISTIC_WRITE 잠금 모드를 요청하면 UnsupportedOperationException을 던진다")
-    void rejectsUnsupportedPessimisticWriteLockModeUntilPessimisticUnit() {
+    @DisplayName("PESSIMISTIC_WRITE 모드에서는 식별자 오름차순으로 잠금 조회하되 응답 스냅샷은 좌표 순으로 정렬해 반환한다")
+    void holdsSeatsWithPessimisticWriteOrderedByIdAndReturnsCoordinateSortedSnapshots() {
         EventSchedule openSchedule = createSchedule(10L, BASE_NOW.minusSeconds(60), BASE_NOW.plusSeconds(3600));
+        // 식별자 순서(1001: B-2-1, 1002: A-1-1)가 좌표 순서와 반대여도 응답은 좌표 순(A-1-1 -> B-2-1)으로 반환되어야 합니다.
+        Seat seatB2 = createSeat(1001L, 10L, 101L, "B", "2", "1", SeatStatus.AVAILABLE);
+        Seat seatA1 = createSeat(1002L, 10L, 100L, "A", "1", "1", SeatStatus.AVAILABLE);
+        SeatGrade vip = createSeatGrade(100L, 10L, "VIP", 150000);
+        SeatGrade rGrade = createSeatGrade(101L, 10L, "R", 110000);
+
         given(eventScheduleRepository.findById(10L)).willReturn(Optional.of(openSchedule));
+        given(seatRepository.findByScheduleIdAndIdInOrderByIdAscForUpdate(10L, List.of(1002L, 1001L)))
+                .willReturn(List.of(seatB2, seatA1));
+        given(seatGradeRepository.findAllById(Set.of(100L, 101L))).willReturn(List.of(vip, rGrade));
 
-        HoldSeatsCommand command = holdCommand(10L, List.of(1001L), BASE_NOW, SeatHoldLockMode.PESSIMISTIC_WRITE);
+        List<HeldSeatSnapshot> snapshots = scheduleSeatReservationService.holdSeats(
+                holdCommand(10L, List.of(1002L, 1001L), BASE_NOW, SeatHoldLockMode.PESSIMISTIC_WRITE));
 
-        assertThatThrownBy(() -> scheduleSeatReservationService.holdSeats(command))
-                .isInstanceOf(UnsupportedOperationException.class);
-
-        verifyNoInteractions(seatRepository, seatGradeRepository);
+        assertThat(seatA1.getStatus()).isEqualTo(SeatStatus.HELD);
+        assertThat(seatB2.getStatus()).isEqualTo(SeatStatus.HELD);
+        assertThat(snapshots)
+                .extracting(HeldSeatSnapshot::seatId, HeldSeatSnapshot::section, HeldSeatSnapshot::rowLabel)
+                .containsExactly(
+                        org.assertj.core.groups.Tuple.tuple(1002L, "A", "1"),
+                        org.assertj.core.groups.Tuple.tuple(1001L, "B", "2"));
     }
 
     @Test

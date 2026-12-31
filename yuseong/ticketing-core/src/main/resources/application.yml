@@ -81,4 +81,6 @@ tiggle:
     hold-duration: ${TIGGLE_RESERVATION_HOLD_DURATION:PT5M}
     max-seats-per-reservation: ${TIGGLE_RESERVATION_MAX_SEATS_PER_RESERVATION:4}
   concurrency:
-    strategy: ${TIGGLE_CONCURRENCY_STRATEGY:NONE}
+    strategy: ${TIGGLE_CONCURRENCY_STRATEGY:PESSIMISTIC}
+    pessimistic:
+      lock-timeout: ${TIGGLE_CONCURRENCY_PESSIMISTIC_LOCK_TIMEOUT:3s}

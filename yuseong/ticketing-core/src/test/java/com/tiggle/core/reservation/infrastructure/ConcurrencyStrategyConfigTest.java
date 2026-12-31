@@ -8,6 +8,7 @@ import com.tiggle.core.organizer.api.SeatHoldLockMode;
 import com.tiggle.core.reservation.application.CreateReservationCommand;
 import com.tiggle.core.reservation.application.ReservationCreationTxExecutor;
 import com.tiggle.core.reservation.application.ReservationSeatHoldStrategy;
+import java.time.Duration;
 import java.util.List;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,7 +18,8 @@ import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 class ConcurrencyStrategyConfigTest {
 
     private final ApplicationContextRunner contextRunner = new ApplicationContextRunner()
-            .withUserConfiguration(ConcurrencyConfig.class, NoneSeatHoldStrategy.class)
+            .withUserConfiguration(
+                    ConcurrencyConfig.class, NoneSeatHoldStrategy.class, PessimisticSeatHoldStrategy.class)
             .withBean(ReservationCreationTxExecutor.class, () -> mock(ReservationCreationTxExecutor.class));
 
     @Test
@@ -40,6 +42,48 @@ class ConcurrencyStrategyConfigTest {
 
             verify(context.getBean(ReservationCreationTxExecutor.class)).execute(command, SeatHoldLockMode.NO_LOCK);
         });
+    }
+
+    @Test
+    @DisplayName("tiggle.concurrency.strategy가 PESSIMISTIC이면 단일 PessimisticSeatHoldStrategy 빈이 기본 3초 타임아웃으로 등록된다")
+    void registersSinglePessimisticStrategyBeanWithDefaultTimeout() {
+        contextRunner
+                .withPropertyValues("tiggle.concurrency.strategy=PESSIMISTIC")
+                .run(context -> {
+                    assertThat(context).hasNotFailed();
+                    ConcurrencyProperties properties = context.getBean(ConcurrencyProperties.class);
+                    assertThat(properties.strategy()).isEqualTo(ConcurrencyStrategy.PESSIMISTIC);
+                    assertThat(properties.pessimistic()).isNotNull();
+                    assertThat(properties.pessimistic().lockTimeout()).isEqualTo(Duration.ofSeconds(3));
+                    assertThat(context.getBeansOfType(ReservationSeatHoldStrategy.class))
+                            .hasSize(1);
+                    assertThat(context.getBean(ReservationSeatHoldStrategy.class))
+                            .isInstanceOf(PessimisticSeatHoldStrategy.class);
+                });
+    }
+
+    @Test
+    @DisplayName("비관적 락의 대기 시간 설정이 1ms 미만이면 애플리케이션 컨텍스트의 기동이 차단된다")
+    void failsContextStartupWhenPessimisticLockTimeoutIsLessThanOneMillisecond() {
+        contextRunner
+                .withPropertyValues(
+                        "tiggle.concurrency.strategy=PESSIMISTIC", "tiggle.concurrency.pessimistic.lock-timeout=0ms")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure())
+                            .hasCauseInstanceOf(ConfigurationPropertiesBindException.class)
+                            .hasRootCauseInstanceOf(IllegalArgumentException.class);
+                });
+
+        contextRunner
+                .withPropertyValues(
+                        "tiggle.concurrency.strategy=PESSIMISTIC", "tiggle.concurrency.pessimistic.lock-timeout=-1s")
+                .run(context -> {
+                    assertThat(context).hasFailed();
+                    assertThat(context.getStartupFailure())
+                            .hasCauseInstanceOf(ConfigurationPropertiesBindException.class)
+                            .hasRootCauseInstanceOf(IllegalArgumentException.class);
+                });
     }
 
     @Test
