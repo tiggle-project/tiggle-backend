@@ -39,7 +39,7 @@ class PessimisticSeatHoldStrategyTest {
     @BeforeEach
     void setUp() {
         ConcurrencyProperties properties = new ConcurrencyProperties(
-                ConcurrencyStrategy.PESSIMISTIC, new ConcurrencyProperties.Pessimistic(LOCK_TIMEOUT));
+                ConcurrencyStrategy.PESSIMISTIC, new ConcurrencyProperties.Pessimistic(LOCK_TIMEOUT), null);
         strategy = new PessimisticSeatHoldStrategy(reservationCreationTxExecutor, properties);
     }
 

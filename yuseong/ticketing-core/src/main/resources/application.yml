@@ -85,3 +85,7 @@ tiggle:
     strategy: ${TIGGLE_CONCURRENCY_STRATEGY:PESSIMISTIC}
     pessimistic:
       lock-timeout: ${TIGGLE_CONCURRENCY_PESSIMISTIC_LOCK_TIMEOUT:3s}
+    optimistic:
+      max-retries: ${TIGGLE_CONCURRENCY_OPTIMISTIC_MAX_RETRIES:3}
+      initial-backoff: ${TIGGLE_CONCURRENCY_OPTIMISTIC_INITIAL_BACKOFF:20ms}
+      max-backoff: ${TIGGLE_CONCURRENCY_OPTIMISTIC_MAX_BACKOFF:1s}
